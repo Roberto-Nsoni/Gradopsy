@@ -8,7 +8,7 @@ import { paintRaster } from "../looks/scope";
  * nothing else: no crop, no rescale, no centring, so a pixel never moves once it is drawn.
  *
  * That only works because the networks were trained on digits moved and resized at random
- * (scripts/train_mnist.py, augment), not only on MNIST's own, which were all fitted into a 20x20
+ * (scripts/export_recognize.py, augment), not only on MNIST's own, which were all fitted into a 20x20
  * box at the centre. The dashed box shows that size: a digit about that big is the one they know
  * best, but it can sit anywhere.
  */

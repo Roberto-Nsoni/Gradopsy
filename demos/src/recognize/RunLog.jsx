@@ -23,7 +23,7 @@ export default function RunLog({ log, snaps, at, onScrub, onLive }) {
   const last = points.length ? points[points.length - 1].step : 1;
   // log axis on steps from step 1, which sits just inside the left edge; step 0 is the edge itself
   const xOf = (step) => (step <= 0 ? 2 : 6 + (Math.log10(step) / Math.log10(last)) * (w - 8));
-  // the snapshot steps, as scripts/train_mnist.py chooses them, until the real list is loaded
+  // the snapshot steps, as scripts/export_recognize.py chooses them, until the real list is loaded
   const ticks = snaps ?? [...new Set([0, ...Array.from({ length: 11 }, (_, i) => Math.floor(last ** (i / 10)))])];
 
   useEffect(() => {

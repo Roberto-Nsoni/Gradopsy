@@ -4,9 +4,8 @@ from gradopsy.tensor import Tensor
 from gradopsy.metrics import accuracy
 from gradopsy.nn import MLP, ReLU, Tanh, CrossEntropyFromLogits
 from gradopsy.optim import SGD, Adam, BFGS, LinearDecay, flat_params
-from gradopsy.data import make_spirals, make_moons, iterate_minibatches, from_points
+from gradopsy.data import make_spirals, make_moons, iterate_minibatches
 from gradopsy.training import Trainer, EarlyStopping
-from gradopsy.viz import make_grid
 
 
 def spirals():
@@ -43,34 +42,13 @@ def test_snapshot_contents():
     model = MLP([2, 8, 3], ReLU)
     trainer = Trainer(model, CrossEntropyFromLogits(), SGD(model.parameters(), lr=0.1))
 
-    _, _, grid = make_grid((-1, 1), (-1, 1), n=10)
-    snapshot = trainer.step(X, y, grid=grid)
+    snapshot = trainer.step(X, y)
 
+    assert snapshot["k"] == 1
     assert snapshot["loss"] > 0
     assert snapshot["lr"] == 0.1
     assert snapshot["grad_norm"] > 0
     assert snapshot["params"].shape == flat_params([p for _, p in model.parameters()]).shape
-    assert snapshot["labels"].shape == (100,)
-    assert snapshot["confidence"].shape == (100,)
-
-
-def test_snapshot_has_no_grid_when_not_asked():
-    X, y = spirals()
-    model = MLP([2, 8, 3], ReLU)
-    trainer = Trainer(model, CrossEntropyFromLogits(), SGD(model.parameters(), lr=0.1))
-
-    assert "labels" not in trainer.step(X, y)
-
-
-def test_epoch_walks_the_whole_dataset():
-    X, y = spirals()
-    model = MLP([2, 8, 3], ReLU)
-    trainer = Trainer(model, CrossEntropyFromLogits(), SGD(model.parameters(), lr=0.1))
-
-    loss = trainer.epoch(X, y, batch_size=32, rng=np.random.default_rng(0))
-
-    assert trainer.k == int(np.ceil(300 / 32))
-    assert loss > 0
 
 
 def test_minibatches_cover_every_sample_once():
@@ -102,7 +80,8 @@ def test_sgd_with_linear_decay_and_early_stopping():
     rng = np.random.default_rng(0)
 
     for _ in range(emax):
-        trainer.epoch(X_tr, y_tr, m, rng=rng)
+        for X_b, y_b in iterate_minibatches(X_tr, y_tr, m, rng=rng):
+            trainer.step(X_b, y_b)
         test_loss = loss_f(model(Tensor(X_te)), Tensor(y_te)).data.item()
         if stopper.update(test_loss, params):
             break
@@ -143,10 +122,3 @@ def test_early_stopping_resets_the_counter_on_improvement():
 
     assert stopper.worse == 0
     assert stopper.best_epoch == 3
-
-
-def test_from_points():
-    X, y = from_points([[0.0, 1.0], [2.0, 3.0]], [0, 1])
-
-    assert X.shape == (2, 2)
-    assert y.dtype == int

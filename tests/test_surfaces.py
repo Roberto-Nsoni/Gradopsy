@@ -3,7 +3,7 @@ import numpy as np
 from gradopsy.tensor import Tensor
 from gradopsy.data import SURFACES
 from gradopsy.optim import SGD, Momentum, RMSProp, Adam, BFGS, Newton
-from gradopsy.training import SurfaceRunner, Recorder
+from gradopsy.training import SurfaceRunner
 
 
 def numeric_gradient(f, x, y, h=1e-6):

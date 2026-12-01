@@ -30,12 +30,11 @@ def train_model(X_np, y_np, lr=0.01, steps=10000):
 
 
 def run_experiment(X_np, y_np, atol=1e-4, **kwargs):
-    """Gradient descent has to land on the same place as the normal equations."""
     learned_W = train_model(X_np, y_np, **kwargs)
     analytical_W = calc_analytical_solution(X_np, y_np)
 
     assert np.isfinite(learned_W).all()
-    assert np.allclose(learned_W, analytical_W, atol=atol)
+    assert np.allclose(learned_W, analytical_W, atol=atol) # should be the same solution, up to numerical error
 
 
 def test_linreg_gaussian():
@@ -48,12 +47,6 @@ def test_linreg_gaussian():
 
 
 def test_linreg_scaled():
-    """
-    Features on wildly different scales (x1, x10, x100). The Hessian is 2/n X'X, so its
-    largest eigenvalue goes as 100^2 and any lr that does not blow up leaves the small
-    directions frozen: plain gradient descent simply cannot do this one. Standardizing
-    is not a nicety here, it is the fix.
-    """
     rng = np.random.default_rng(1)
     X = rng.normal(size=(N, P)) * np.array([1, 10, 100])
     W = rng.normal(size=(P, 1))
@@ -64,7 +57,6 @@ def test_linreg_scaled():
 
 
 def test_linreg_scaled_diverges_without_standardizing():
-    """The other half of the lesson above: same data, same lr, and it blows up."""
     rng = np.random.default_rng(1)
     X = rng.normal(size=(N, P)) * np.array([1, 10, 100])
     W = rng.normal(size=(P, 1))
@@ -74,11 +66,6 @@ def test_linreg_scaled_diverges_without_standardizing():
 
 
 def test_linreg_colinear():
-    """
-    Two nearly identical columns: cond(X'X) ~ 1e4, so the valley is a flat ridge and
-    only their SUM is pinned down, not each coefficient. So the weights are not what
-    converges here, the predictions are, and that is what gets asserted.
-    """
     rng = np.random.default_rng(3)
     X_base = rng.normal(size=(N, 1))
     X = np.hstack([X_base, X_base + 0.01 * rng.normal(size=(N, 1)), rng.normal(size=(N, 1))])

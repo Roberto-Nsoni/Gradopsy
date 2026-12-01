@@ -81,19 +81,3 @@ class Newton(Optimizer):
         `H` is the quadratic Newton just fitted, damping included, so the viz can draw it.
         """
         return {"lam": self.used_lam, "alpha": self.lr, "H": self.damped_H}
-
-    def quadratic_model(self, closure: Closure) -> tuple[Array, Array, float]:
-        """
-        The local quadratic Newton is fitting at the current point:
-            m(p) = f(x) + g'p + 1/2 p'(H + lam*I) p
-        Returns (g, H + lam*I, f) so the viz can draw the bowl and the jump to its minimum.
-        """
-        fx = closure()
-        gx = flat_grad(self.params)
-        x = flat_params(self.params)
-
-        _, g = make_fg(self.params, closure)
-        H = hessian_fd(g, x, self.h)
-        set_flat_params(self.params, x)
-
-        return gx, H + self.used_lam * np.eye(x.size), fx

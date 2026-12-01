@@ -65,7 +65,3 @@ def make_spirals(n_samples_per_class, n_classes, noise=0.2, seed=None):
         y.append(np.full(n_samples_per_class, c, dtype=int))
 
     return np.vstack(X), np.concatenate(y)
-
-def from_points(points, labels):
-    """Path for the points the user draws by hand: two lists in, the usual (X, y) out."""
-    return np.asarray(points, dtype=float), np.asarray(labels, dtype=int)

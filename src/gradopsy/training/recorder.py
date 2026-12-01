@@ -33,16 +33,15 @@ class Recorder:
         out = {}
 
         for key in self.frames[0]:
-            if key == "state":
-                for state_key in self.frames[0]["state"]:
-                    values = [frame["state"].get(state_key) for frame in self.frames]
-
-                    if any(v is None for v in values):
-                        continue
-
-                    out[f"state_{state_key}"] = np.array(values)
-            else:
+            if key != "state":
                 out[key] = self.column(key)
+
+        # The optimizer state goes as state_<name>, only if it is there every step
+        for key in self.frames[0]["state"]:
+            values = [frame["state"].get(key) for frame in self.frames]
+
+            if all(v is not None for v in values):
+                out[f"state_{key}"] = np.array(values)
 
         return out
 

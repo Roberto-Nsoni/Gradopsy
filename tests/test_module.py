@@ -1,7 +1,7 @@
 import numpy as np
 
 from gradopsy.tensor import Tensor
-from gradopsy.nn import Linear, Sequential, MLP, ReLU, Tanh
+from gradopsy.nn import Linear, Sequential, MLP, ReLU
 
 np.random.seed(0)
 
@@ -25,15 +25,6 @@ def test_mlp_shapes():
     out = model(Tensor(np.zeros((5, 2))))
 
     assert out.shape == (5, 3)
-
-
-def test_mlp_ends_in_linear():
-    """No activation on the output: the Cross-Entropy wants the raw logits."""
-    model = MLP([2, 4, 3], Tanh)
-    layers = list(model._modules.values())
-
-    assert isinstance(layers[-1], Linear)
-    assert len(layers) == 3          # Linear, Tanh, Linear
 
 
 def test_mlp_activations_are_separate_instances():

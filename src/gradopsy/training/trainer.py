@@ -3,8 +3,6 @@ import numpy as np
 from gradopsy.tensor import Tensor
 from gradopsy.nn import Module, Loss
 from gradopsy.optim import Optimizer, flat_params, flat_grad
-from gradopsy.data import iterate_minibatches
-from gradopsy.viz import predict_grid
 
 
 def make_snapshot(k: int, loss: float, params, opt: Optimizer) -> dict:
@@ -31,8 +29,10 @@ class Trainer:
 
         self.k = 0
 
-    def step(self, X, y, grid=None) -> dict:
-        X_t, y_t = Tensor(X), Tensor(y)
+    def step(self, X, y) -> dict:
+        # The batch in the same precision as the weights
+        dtype = next(iter(self.model.parameters()))[1].data.dtype
+        X_t, y_t = Tensor(X, dtype=dtype), Tensor(y)
 
         def closure():
             self.opt.zero_grad()
@@ -47,19 +47,6 @@ class Trainer:
 
         self.k += 1
 
-        return self.snapshot(loss, grid)
-
-    def epoch(self, X, y, batch_size, rng=None) -> float:
-        """One full pass over the data in minibatches. Returns the mean training loss."""
-        losses = [self.step(X_b, y_b)["loss"] for X_b, y_b in iterate_minibatches(X, y, batch_size, rng=rng)]
-
-        return float(np.mean(losses))
-
-    def snapshot(self, loss: float, grid=None) -> dict:
         params = [p for _, p in self.model.parameters()]
-        snap = make_snapshot(self.k, loss, params, self.opt)
 
-        if grid is not None:
-            snap["labels"], snap["confidence"] = predict_grid(self.model, grid)
-
-        return snap
+        return make_snapshot(self.k, loss, params, self.opt)
