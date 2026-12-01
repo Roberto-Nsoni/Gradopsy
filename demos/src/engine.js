@@ -84,37 +84,6 @@ function unwrap(raw, buffers = {}) {
   return out;
 }
 
-export const preset = (name) => unwrap(call("preset", name));
-export const presetCurve = () => unwrap(call("preset_curve"));
-
-export const boundaryRun = (options) =>
-  unwrap(call("boundary_run", options.points, options.labels, options.hidden,
-    options.activation, options.optimizer, options.lr, options.steps, options.gridN, options.seed),
-  { field: "u8", confidence: "u8" });
-
-export const neuronField = (options, neuron) =>
-  unwrap(call("neuron_field", options.points, options.labels, options.hidden, options.activation,
-    options.optimizer, options.lr, options.steps, options.gridN, options.seed, neuron),
-  { field: "f32" });
-
-export const overfitRun = (points, hidden, steps, lr) =>
-  unwrap(call("overfit_run", points, hidden, steps, lr), { curve: "f32" });
-
-export const lensesRun = (options) =>
-  unwrap(call("lenses_run", options.points, options.labels, options.hidden, options.lr,
-    options.steps, options.gridN, options.surfaceN, options.seed),
-  { field: "u8", confidence: "u8", surface: "f32" });
-
-export const surfaceInfo = (name, n) => {
-  const info = unwrap(call("surface_info", name, n));
-  info.z = new Float32Array(unwrapBytes(call("surface_z", name, n)));
-
-  return info;
-};
-
-export const descentRun = (surface, runners, steps, start) =>
-  unwrap(call("descent_run", surface, runners, steps, start ?? null));
-
 /**
  * A training session the page keeps open. `liveStep` advances a few iterations and hands back
  * the field as it stands, so the loop belongs to an animation frame instead of to one blocking
@@ -131,43 +100,6 @@ export const liveStep = (key, steps, points, labels, lr) =>
     { field: "u8", confidence: "u8" });
 
 export const liveClose = (key) => call("live_close", key);
-
-/**
- * A run the page trains in slices. `runAdvance` spends about `budgetMs` and hands back the
- * keyframes it managed, so the tab never stops answering and the drawing forms as it is
- * computed instead of appearing after a freeze.
- */
-export const runOpen = (key, kind, o) => {
-  // The page speaks camelCase and the engine speaks snake_case; keys with nothing behind them
-  // are dropped so Python's own defaults apply instead of arriving as None.
-  const spec = { points: o.points, labels: o.labels, hidden: o.hidden, activation: o.activation,
-                 optimizer: o.optimizer, lr: o.lr, steps: o.steps, grid_n: o.gridN,
-                 surface_n: o.surfaceN, curve_n: o.curveN, seed: o.seed,
-                 surface: o.surface, requested: o.requested, start: o.start };
-  for (const k of Object.keys(spec)) if (spec[k] === undefined) delete spec[k];
-
-  return unwrap(call("run_open", key, kind, spec));
-};
-
-export const runAdvance = (key, budgetMs) =>
-  unwrap(call("run_advance", key, budgetMs), { field: "u8", confidence: "u8", curve: "f32", surface: "f32" });
-
-export const runClose = (key) => call("run_close", key);
-
-export function surfaceNames() {
-  const proxy = pyodide.runPython("sorted(SURFACES)");
-  const names = proxy.toJs();
-  proxy.destroy();
-
-  return names;
-}
-
-function unwrapBytes(raw) {
-  const bytes = raw.toJs();
-  raw.destroy();
-
-  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-}
 
 /**
  * The playground: one network the visitor builds. The page owns the data and the loop; the

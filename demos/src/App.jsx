@@ -2,7 +2,7 @@ import { Component, useEffect, useState } from "react";
 
 import { boot } from "./engine";
 import Waiting from "./looks/Waiting";
-import Look, { LooksIndex, TypeIndex } from "./looks/Look";
+import Look, { TypeIndex } from "./looks/Look";
 import Playground from "./playground/Playground";
 import Recognize from "./recognize/Recognize";
 import Language from "./language/Language";
@@ -75,10 +75,6 @@ export default function App() {
   }, [route]);
 
   if (!ready) return <Waiting progress={progress} failed={failed} />;
-
-  // Seven quick studies of a replacement world for the home page, off the main navigation
-  if (route === "looks") return <LooksIndex />;
-  if (route.startsWith("look/")) return <Look id={route.slice(5)} />;
 
   // Nine studies of what the cover should say, off the main navigation
   if (route === "type") return <TypeIndex />;

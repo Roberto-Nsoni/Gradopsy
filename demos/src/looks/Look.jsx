@@ -275,29 +275,6 @@ export default function Look({ id, chrome }) {
   );
 }
 
-/** Every choreography, so they can be compared without reloading nine times. */
-export function LooksIndex() {
-  return (
-    <div className="looks-index">
-      <h1>Coreografías</h1>
-      <p>
-        La portada elige una al azar en cada recarga. El mundo es el mismo — la pantalla de
-        fósforo — y lo que cambia es la forma del problema que la red tiene que resolver en vivo.
-      </p>
-      <ol>
-        {MOTIONS.map((m, i) => (
-          <li key={m.id}>
-            <a href={`/look/${m.id}`}>
-              <b>{String(i + 1).padStart(2, "0")} · {m.name}</b>
-              <span>{m.note}</span>
-            </a>
-          </li>
-        ))}
-      </ol>
-    </div>
-  );
-}
-
 /** Every lettering study, so the same screen can be read seven ways without guessing. */
 export function TypeIndex() {
   return (
