@@ -111,6 +111,29 @@ def test_shared_subexpression():
     y = Tensor(rng.normal(size=(3, 2)), requires_grad=True)
     check_grad(lambda: (x * y).tanh() * (x + y), [x, y])
 
+def test_shared_intermediate():
+    """h is an intermediate node reached by two paths: out = h + 2h = 9x.
+    The bug depends on set order (memory addresses), so repeat with fresh tensors."""
+    for _ in range(50):
+        x = Tensor(rng.normal(size=(3,)), requires_grad=True)
+        h = x * 3
+        out = h + h * 2
+        out.sum().backward()
+        assert np.allclose(x.grad, 9.0)
+
+def test_residual_stack():
+    """x + f(x) repeated: every block shares an intermediate node, like a transformer."""
+    x = Tensor(rng.normal(size=(4,)), requires_grad=True)
+
+    def f():
+        h = x * 0.5
+        for _ in range(4):
+            h = h + (h * 1.3).tanh()
+        return h
+
+    for _ in range(10):
+        check_grad(f, [x])
+
 
 # ------- The whole thing --------
 
@@ -200,3 +223,14 @@ def test_freeze():
 
     x = Tensor(rng.normal(size=(5, 3)), requires_grad=True)
     check_grad(lambda: net(x), [x])
+
+def test_transpose_axes():
+    x = Tensor(rng.normal(size=(2, 3, 4, 5)), requires_grad=True)
+    w = rng.normal(size=(2, 4, 3, 5))
+    check_grad(lambda: x.transpose(0, 2, 1, 3) * w, [x])
+
+def test_batched_q_kT():
+    """The attention scores: Q @ K^T over (batch, heads, T, dk)."""
+    q = Tensor(rng.normal(size=(2, 3, 4, 5)), requires_grad=True)
+    k = Tensor(rng.normal(size=(2, 3, 4, 5)), requires_grad=True)
+    check_grad(lambda: (q @ k.transpose(0, 1, 3, 2)).tanh(), [q, k])

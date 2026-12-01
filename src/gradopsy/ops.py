@@ -67,9 +67,13 @@ class MatMul:
     @staticmethod
     def backward(ctx: dict[str, Any], ret_grad: Array) -> tuple[Array, Array]:
         a, b = ctx["a"], ctx["b"]
+        a_shape, b_shape = ctx["a_shape"], ctx["b_shape"]
 
-        a_grad = ret_grad @ b.T
-        b_grad = a.T @ ret_grad
+        a_grad = ret_grad @ np.swapaxes(b, -1, -2)
+        b_grad = np.swapaxes(a, -1, -2) @ ret_grad
+
+        a_grad = reduce_grad(a_grad, a_shape)
+        b_grad = reduce_grad(b_grad, b_shape)
 
         return a_grad, b_grad
 
@@ -177,15 +181,21 @@ class Tanh:
 # --- Loss functions ---
 
 class Softmax:
+    """
+    Softmax activation:
+    softmax(z_i) = exp(z_i) / sum_j exp(z_j)
+                 = exp(z_i - max(z)) / sum_j exp(z_j - max(z))
+    """
     @staticmethod
     def forward(a: Array, axis: int = -1) -> Array:
-        e = np.exp(a - a.max(axis=axis, keepdims=True)) # shift by the max so exp() can't overflow
+        e = np.exp(a - a.max(axis=axis, keepdims=True))
         return e / e.sum(axis=axis, keepdims=True)
 
 class CrossEntropy:
     """
-    Cross-entropy over the logits z, fused with the softmax:
-        L = 1/n * sum[-z_y + ln(sum_j exp(z_j))]
+    Cross-entropy over logits z, fused with softmax:
+    L_CE = -1/n * sum[ln(softmax(z)_y)]
+         = 1/n * sum[-z_y + ln(sum_j exp(z_j))]
     """
     @staticmethod
     def forward(z: Array, y: Array) -> Array:
@@ -199,15 +209,16 @@ class CrossEntropy:
         z, y = ctx["z"], ctx["y"]
         n = z.shape[0]
 
-        grad = Softmax.forward(z)      # d/dz = softmax(z) - onehot(y)
+        grad = Softmax.forward(z)
         grad[np.arange(n), y] -= 1
 
         return ret_grad * grad / n
 
 class BCEWithLogits:
     """
-    Binary cross-entropy over the logit z, in the stable form:
-        L = 1/n * sum[max(z, 0) - z*y + ln(1 + exp(-|z|))]
+    Binary cross-entropy over logits z:
+    L_BCE = -1/n * sum[y*ln(sigmoid(z)) + (1-y)*ln(1-sigmoid(z))]
+          = 1/n * sum[max(z, 0) - z*y + ln(1 + exp(-|z|))]
     """
     @staticmethod
     def forward(z: Array, y: Array) -> Array:
