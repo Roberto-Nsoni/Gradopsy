@@ -1,0 +1,1 @@
+{"t": 64, "c": 256, "heads": 8, "layers": 6, "corpus": "fineweb", "unit": "tokens", "vocab": 2048, "mode": "student", "batch": 128, "lr": 0.006, "warmup": 200, "schedule": "wsd", "soft": 0.7, "steps": 20000}

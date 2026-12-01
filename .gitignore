@@ -1,5 +1,6 @@
 .git/
 .venv/
+.venv-gpt/
 TODO.md
 __pycache__
 *.ipynb
@@ -14,7 +15,7 @@ node_modules/
 !README.md
 .claude/
 .impeccable/
-data/raw/
+/data/
 
 # LaTeX build files (paper/)
 paper/main.pdf

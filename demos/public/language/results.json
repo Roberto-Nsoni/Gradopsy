@@ -1,0 +1,28 @@
+{
+  "bigram-fineweb-tokens": {
+    "bits_per_char": 2.1384,
+    "parameters": 4194304,
+    "context": 1,
+    "unit": "tokens"
+  },
+  "mlp-fineweb-tokens": {
+    "bits_per_char": 2.3843,
+    "parameters": 1608192,
+    "context": 64,
+    "unit": "tokens"
+  },
+  "rnn-fineweb-tokens": {
+    "bits_per_char": 1.9272,
+    "parameters": 1116416,
+    "context": 64,
+    "unit": "tokens"
+  },
+  "transformer-fineweb-tokens": {
+    "bits_per_char": 1.4151,
+    "parameters": 5806080,
+    "context": 64,
+    "unit": "tokens"
+  },
+  "positions": 4000,
+  "uniform_bits": 5.3576
+}

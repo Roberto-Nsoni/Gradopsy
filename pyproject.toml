@@ -5,12 +5,13 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "gradopsy"
 version = "0.1.0"
-description = "Motor de ML desde cero (autograd sobre NumPy) para un sandbox visual de optimizacion"
+description = "A reverse-mode autodiff engine on NumPy, with the models and website built on it"
 requires-python = ">=3.12"
 dependencies = ["numpy>=1.26"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "matplotlib>=3.8", "nbconvert>=7", "ipykernel>=6"]
+corpus = ["pyarrow>=15", "huggingface_hub"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
