@@ -12,6 +12,7 @@ build/
 dist/
 node_modules/
 *.gif
+!docs/*.gif
 *.md
 !README.md
 .claude/

@@ -6,8 +6,8 @@ that runs that same engine in the browser, through Pyodide, to show it working.
 
 **Live:** [gradopsy.rupar.workers.dev](https://gradopsy.rupar.workers.dev/)
 
-Nothing of the mathematics is reimplemented in JavaScript: the page loads the Python package and
-asks it for every number it draws.
+The page loads the Python package and asks it for every prediction, gradient and training step it
+draws; JavaScript only draws them.
 
 ## The engine (`src/gradopsy/`)
 
@@ -27,7 +27,8 @@ asks it for every number it draws.
 - **Training.** A steppable `Trainer`, early stopping, a recorder of parameter trajectories, 2D
   datasets and test surfaces for the optimizers, and an MNIST reader.
 
-Every operation is checked against a numerical gradient before it is used: 140 tests in total.
+Every operation's gradient is checked against a numerical gradient (`tests/test_autograd.py`), and
+the layers, optimizers and training loop have tests of their own: 141 tests in total.
 
 ## The website (`demos/`)
 
@@ -43,14 +44,20 @@ Vite + React, with the engine loaded into the page by Pyodide.
   their probability, the history of every choice as an arithmetic-coding interval, a model that
   writes on by itself, and a map of where words live in each model.
 
+| playground | recognize | language |
+|---|---|---|
+| ![playground](docs/playground.gif) | ![recognize](docs/recognize.gif) | ![language](docs/language.gif) |
+
 ## Results
 
 ### Linear regression against the closed form
 
-Every optimizer of the engine has to land on the weights of the normal equations,
+The optimizers of the engine have to land on the weights of the normal equations,
 $w^* = (X^\top X)^{-1} X^\top y$. Steps until $\lVert w - w^* \rVert < 10^{-6}$, on 200 points with
 3 features, well conditioned and with the features on scales 1, 10 and 100 (condition number
-about 9300):
+about 9300). SGD is full-batch gradient descent with $\alpha = 1/L$, for $L$ the largest eigenvalue of
+the Hessian; Momentum uses the same $\alpha$ with $\beta = 0.9$, a step about ten times larger, which
+is why it is slower on the easy problem:
 
 | optimizer | well conditioned | scales 1, 10, 100 |
 |---|---:|---:|
@@ -78,8 +85,9 @@ can read a digit wherever and however large it is drawn.
 Bits per character on held-out FineWeb-Edu, all four reading the same 2,048-token BPE and all
 trained by the engine on the CPU. The transformer is distilled from a 156M-parameter teacher
 trained in PyTorch: it learns from the teacher's 16 likeliest next tokens as well as from the text.
-Its settings were chosen on a GPU with a PyTorch copy of it (below); with them and the teacher it
-reaches 1.42, where the same network on the text alone with the first settings reached 1.52.
+Its settings were chosen on a GPU with a PyTorch copy of it (below). With them, the teacher and
+164M tokens it reaches 1.42; the same network with the first settings, on the text alone and 82M
+tokens, reached 1.52.
 
 | model | parameters | bits per character |
 |---|---:|---:|
@@ -109,7 +117,7 @@ Python 3.12 or newer.
 
 ```bash
 pip install -e ".[dev]"
-pytest -q                                  # the 140 tests
+pytest -q                                  # the 141 tests
 
 python scripts/get_mnist.py                # MNIST into data/raw/mnist
 python scripts/export_recognize.py --report     # both models x 3 seeds -> demos/public/recognize/
