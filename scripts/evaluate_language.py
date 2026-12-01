@@ -1,7 +1,8 @@
 """The four language models on the same held-out positions of FineWeb-Edu, in bits per character.
 
 The bits of each target token are spread over the characters it spells. The weights are kept in
-float16, the ones the page downloads, and scored as such.
+float16, the ones the page downloads, and scored as such; the float32 ones are kept in
+data/weights/ before they are replaced.
 
 python scripts/evaluate_language.py [model ...]"""
 import json
@@ -9,7 +10,7 @@ import sys
 
 import numpy as np
 
-from corpus import OUT, held_out, name
+from corpus import OUT, ROOT, held_out, name
 
 from gradopsy.data import one_hot
 from gradopsy.nn import Linear
@@ -21,6 +22,7 @@ ARCHS = ["bigram", "mlp", "rnn", "transformer"]
 WINDOW = 64
 POSITIONS = 4000
 SEED = 0
+FULL = ROOT / "data" / "weights"
 
 
 def build(model, saved, V):
@@ -78,6 +80,9 @@ def main():
             bits += -np.log2(p[np.arange(len(p)), targets[s:s + 250]]).sum()
         bits = float(bits / chars)
 
+        if saved[key].dtype != np.float16:
+            FULL.mkdir(parents=True, exist_ok=True)
+            np.savez(FULL / f"{model}-f32.npz", **saved)
         np.savez(OUT / f"{model}.npz", **weights)
         results[model] = {"bits_per_char": round(bits, 4), "parameters": int(sum(w.size for w in weights.values())),
                           "context": 1 if arch == "bigram" else WINDOW, "unit": "tokens"}
