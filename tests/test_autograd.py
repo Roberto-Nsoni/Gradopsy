@@ -234,3 +234,14 @@ def test_batched_q_kT():
     q = Tensor(rng.normal(size=(2, 3, 4, 5)), requires_grad=True)
     k = Tensor(rng.normal(size=(2, 3, 4, 5)), requires_grad=True)
     check_grad(lambda: (q @ k.transpose(0, 1, 3, 2)).tanh(), [q, k])
+
+def test_gelu():
+    from gradopsy.nn import GELU
+    x = Tensor(rng.normal(size=(4, 5)) * 2, requires_grad=True)
+    check_grad(lambda: GELU()(x), [x])
+
+    # against the exact GELU, x * Phi(x): the approximation is within 1e-3
+    from math import erf
+    a = np.linspace(-4, 4, 81)
+    exact = np.array([v * 0.5 * (1 + erf(v / np.sqrt(2))) for v in a])
+    assert np.abs(GELU()(Tensor(a)).data - exact).max() < 1e-3

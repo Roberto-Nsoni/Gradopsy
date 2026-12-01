@@ -12,3 +12,9 @@ def iterate_minibatches(X, y, batch_size, shuffle=True, rng=None):
         batch_idx = idx[i:i+batch_size]
 
         yield X[batch_idx], y[batch_idx]
+
+
+def one_hot(idx, n_classes):
+    out = np.zeros((len(idx), n_classes))
+    out[np.arange(len(idx)), idx] = 1.0
+    return out
