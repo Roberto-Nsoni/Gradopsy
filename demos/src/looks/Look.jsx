@@ -4,7 +4,7 @@ import { liveOpen, liveStep, liveClose } from "../engine";
 import { CLASSES } from "../world/lobes";
 import { MOTIONS, motionById, randomMotion, system } from "./motions";
 import { LETTERINGS, letteringById } from "./lettering";
-import { SCOPE, VARS, paintGround, paintTrace } from "./scope";
+import { SCOPE, VARS, paintGround, paintPoints, paintTrace } from "./scope";
 import "./looks.css";
 
 /*
@@ -77,7 +77,9 @@ const boundsFor = (w, h) => ({ ex: w >= h ? 1 : w / h, ey: h >= w ? 1 : h / w })
  */
 const CANVAS = 1400;
 
-const FADE = 0.2;                // how much of the phosphor is lost per frame
+// how much of the phosphor is lost per frame. At 0.2 the wake smeared every move, and alphas of 1 or 2
+// never faded at all (0.8 of them rounds back to themselves), so old cuts stayed burnt into the ground
+const FADE = 0.6;
 
 /** `/look/wave?lr=0.0004&h=8&opt=sgd` — for sweeping the feel without editing code. */
 function tuning() {
@@ -185,12 +187,14 @@ export default function Look({ id, chrome }) {
         g.fillStyle = `rgba(0, 0, 0, ${FADE})`;
         g.fillRect(0, 0, CANVAS, CANVAS);
         g.globalCompositeOperation = "source-over";
-        paintTrace(g, run, CANVAS, pts, sys.labels, sys.heldIndex);
+        paintTrace(g, run, CANVAS);
 
         ctx.globalCompositeOperation = "lighter";
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.drawImage(glow.current, 0, 0);
         ctx.globalCompositeOperation = "source-over";
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        paintPoints(ctx, CANVAS, pts, sys.labels, sys.heldIndex);
       }
 
       if (typeof window !== "undefined") window.__last = { field: out.field, confidence: out.confidence, n: GRID };

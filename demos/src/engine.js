@@ -200,7 +200,7 @@ export const pgRewind = (key, idx) => unwrap(call("pg_rewind", key, idx));
 export const pgClose = (key) => call("pg_close", key);
 
 /**
- * recognize: MNIST networks trained offline by scripts/train_mnist.py with the same engine. Byte
+ * recognize: MNIST networks trained offline by scripts/export_recognize.py with the same engine. Byte
  * buffers go in as Uint8Arrays and come back as typed arrays; everything is computed in Python.
  */
 const bytesIn = (buf) => (buf instanceof Uint8Array ? buf : new Uint8Array(buf));
@@ -217,3 +217,49 @@ export const recEmbed = (model) => unwrap(call("rec_embed", model), { xy: "f32" 
 export const recTrace = (model, pixels) => unwrap(call("rec_trace", model, Array.from(pixels)), { data: "f32" });
 export const recExplain = (model, stage, index) =>
   unwrap(call("rec_explain", model, stage, index), { patch: "f32", kernel: "f32", products: "f32", weights: "f32", inputs: "f32" });
+
+/**
+ * language: four models of FineWeb-Edu's tokens trained offline by scripts/train_*.py. The page
+ * asks one question in many shapes — how likely each character is to come next — and every
+ * answer is a forward pass of the real model, in Python.
+ */
+export const lmLoad = (model, weights, heads, bpe) => unwrap(call("lm_load", model, bytesIn(weights), heads, bpe));
+export const lmClean = (text) => call("lm_clean", text);
+/** P(next | prefix) after each of the last n+1 prefixes of text, from one reading. */
+export const lmProbsAlong = (model, text, n) => {
+  const out = unwrap(call("lm_probs_along", model, text, n), { p: "f32" });
+  const v = out.p.length / out.n;
+  return Array.from({ length: out.n }, (_, i) => out.p.subarray(i * v, (i + 1) * v));
+};
+export const lmProbs = (model, contexts) => {
+  const out = unwrap(call("lm_probs", model, contexts), { p: "f32" });
+  const rows = [];
+  const v = out.p.length / out.n;               // the alphabet's size, whatever it is
+  for (let i = 0; i < out.n; i++) rows.push(out.p.subarray(i * v, (i + 1) * v));
+  return rows;
+};
+/**
+ * One keystroke's worth, from one reading of the context: P(next | context), P(next | context + c)
+ * for every c (the interval's look ahead), and the likeliest continuation of the word.
+ */
+export const lmRead = (model, context) => {
+  const out = unwrap(call("lm_read", model, context), { p: "f32", after: "f32" });
+  const after = [];
+  for (let i = 0; i < out.v; i++) after.push(out.after.subarray(i * out.v, (i + 1) * out.v));
+  return { p: out.p, after, ahead: out.ahead, aheadP: out.ahead_p };
+};
+/** How much each character read moved the prediction: one weight per character, the last n. */
+export const lmSaliency = (model, context) => unwrap(call("lm_saliency", model, context)).w;
+export const lmGenerateOpen = (key, model, seed) => call("lm_generate_open", key, model, seed);
+/** Also, for a model that reads tokens, P(next) after each character inside what it wrote but the last. */
+export const lmGenerate = (key, context, n, temperature = 1) => {
+  const out = unwrap(call("lm_generate", key, context, n, temperature), { next: "f32", along: "f32" });
+  const v = out.next.length;
+  out.along = Array.from({ length: out.n_along }, (_, i) => out.along.subarray(i * v, (i + 1) * v));
+  return out;
+};
+export const lmGenerateClose = (key) => call("lm_generate_close", key);
+
+/** Where words live: the 2,000 commonest by each model's own reading, and any word typed. */
+export const lmWordsLoad = (model, data, words) => unwrap(call("lm_words_load", model, bytesIn(data), words), { coords: "f32" });
+export const lmWord = (model, word) => unwrap(call("lm_word", model, word));

@@ -27,7 +27,7 @@ import "./playground.css";
  */
 
 const KEY = "playground";
-const REPO = "https://github.com/Roberto-Nsoni/visualML";
+const REPO = "https://github.com/Roberto-Nsoni/Gradopsy";
 const VIEW_N = 40;
 const REFRESH_MS = 110;
 const PATIENCE = 500;       // epochs without a 1% gain in training loss before the run stops itself
@@ -605,6 +605,7 @@ export default function Playground() {
         <nav className="pg-nav" aria-label="Demos">
           <a href="/playground" aria-current="page">playground</a>
           <a href="/recognize">recognize</a>
+          <a href="/language">language</a>
         </nav>
         <nav className="look-source pg-source"><a href={REPO} target="_blank" rel="noreferrer">source</a></nav>
       </header>

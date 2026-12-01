@@ -1,0 +1,138 @@
+/*
+ * language: the same world as recognize — the tube behind everything, 86%-ground panels with
+ * hairline edges, no radius, no shadow, no transition — with the text itself as the subject.
+ * Every character the models read or write is Martian Mono, because it is data; every word
+ * about them is Archivo.
+ */
+
+.lm {
+  position: relative; isolation: isolate;
+  min-height: 100dvh;
+  display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 14px;
+  padding-bottom: 14px;
+  background: var(--ground); color: var(--ink);
+  font-family: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --panel: rgba(6, 13, 9, 0.86);
+  --gutter: clamp(16px, 2.2vw, 32px);
+  --label-ink: #a9c9bb;
+  --mono: "Martian Mono", ui-monospace, Menlo, monospace;
+}
+:where(.lm) button { font-family: inherit; color: inherit; line-height: 1.2; }
+:where(.lm) button:disabled { cursor: default; }
+
+.lm-head { flex-wrap: wrap; row-gap: 10px; align-items: center; }
+.lm-head .pg-nav { flex-wrap: wrap; row-gap: 8px; flex: 0 1 auto; }
+
+.lm-main { display: grid; gap: 14px; align-content: start; margin: 0 var(--gutter); min-width: 0; }
+.lm-panel { background: var(--panel); border: 1px solid var(--hairline); padding: 14px 18px; min-width: 0; }
+
+/* ---- controls ---- */
+
+/* the architectures sit in the masthead, as recognize's networks do */
+.lm-models { display: flex; flex-wrap: wrap; gap: 5px; margin-left: auto; }
+.lm-models .pg-chip { gap: 8px; }
+.lm-models .pg-measure { color: inherit; font-size: 0.66rem; }
+/* what they read: the tabs of the line, the writer at their end */
+.lm-tabs { padding: 0; margin-bottom: 2px; }
+.lm-tabs .pg-tab:disabled { opacity: 0.38; cursor: default; }
+.lm-tabs .pg-tabs-end { gap: 18px; }
+.lm-area-keys { grid-template-rows: auto minmax(0, 1fr); gap: 8px; }
+.lm-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.lm-chips > .pg-label { margin-right: 6px; }
+.lm-chips .pg-chip { gap: 8px; }
+.lm-chips .pg-measure { color: inherit; font-size: 0.66rem; }
+.lm-writer { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+.lm-temp { display: inline-flex; align-items: center; gap: 10px; }
+.lm-temp .pg-range { width: 130px; }
+.lm-temp .pg-measure { min-width: 3.4ch; }
+
+
+/* ---- the line: a transparent field over the same text, drawn lit ---- */
+
+.lm-line { display: grid; gap: 8px; }
+.lm-write { position: relative; }
+.lm-mirror, .lm-type {
+  margin: 0; padding: 0 2px; border: 0;
+  font: 600 clamp(1rem, 1.5vw, 1.3rem)/1.55 var(--mono); letter-spacing: 0;
+  white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word;
+  max-height: calc(1.55em * 5); overflow: hidden;
+}
+.lm-mirror { color: var(--ink); min-height: 1.55em; }
+.lm-unread { color: rgba(148, 255, 201, 0.3); }
+.lm-ghost { color: rgba(148, 255, 201, 0.32); }
+.lm-type {
+  position: absolute; inset: 0; width: 100%; height: 100%; resize: none;
+  background: transparent; color: transparent; caret-color: var(--accent);
+}
+.lm-type:focus { outline: none; }
+.lm-type::selection { background: rgba(201, 255, 74, 0.35); color: transparent; }
+.lm-line-note { margin: 0; font-size: 0.74rem; color: var(--label-ink); }
+
+/* ---- a lens ---- */
+
+.lm-lens { display: grid; grid-template-rows: minmax(0, 1fr); grid-auto-rows: auto; gap: 8px; height: 100%; min-height: 0; }
+.lm-scroll { display: flex; align-items: center; gap: 10px; }
+.lm-scroll .pg-range { flex: 1; min-width: 0; }
+.lm-scroll .pg-measure { min-width: 3.4ch; text-align: right; }
+.lm-canvas { position: relative; min-height: 0; overflow: hidden; }
+.lm-canvas canvas { position: absolute; left: 0; top: 0; display: block; }
+.lm-click { cursor: pointer; }
+.lm-readout { margin: 0; min-height: 1.4em; font-size: 0.78rem; line-height: 1.45; color: var(--label-ink); }
+.lm-readout b { font-family: var(--mono); font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+
+/* ---- the page: the line and the keyboard on the left, the history beside them ---- */
+
+.lm-split { display: grid; gap: 14px; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); align-items: stretch; }
+.lm-board { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 14px; min-width: 0; }
+.lm-pane { aspect-ratio: 11 / 6.3; max-height: 68vh; display: grid; }  /* the keyboard's own shape, and room for its readout */
+.lm-history { min-height: 0; height: auto; }
+
+@media (max-width: 900px) {
+  .lm-split { grid-template-columns: minmax(0, 1fr); }
+  .lm-history { height: 420px; }
+}
+
+
+/* ---- where words live ---- */
+
+.lm-space { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 10px; height: 100%; min-height: 0; }
+.lm-space-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 300px); gap: 18px; min-height: 0; }
+.lm-space-body.is-compact { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 8px; }
+.lm-space-body.is-compact .lm-near ol { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.lm-space-body.is-compact .lm-near button { width: auto; display: inline-flex; gap: 6px; border: 0; padding: 2px 0; }
+.lm-space-body.is-compact .lm-near-bar, .lm-space-body.is-compact .lm-near > .lm-readout { display: none; }
+.lm-space-map { height: 100%; min-height: 200px; }
+.lm-near { display: grid; gap: 8px; align-content: start; }
+.lm-near-word { font-family: var(--mono); color: var(--accent); letter-spacing: 0; text-transform: none; font-size: 0.8rem; }
+.lm-near ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.lm-near button {
+  width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 70px 3.4em; align-items: center; gap: 10px;
+  padding: 5px 2px; background: none; border: 0; border-bottom: 1px solid var(--graticule, rgba(148, 255, 201, 0.13)); cursor: pointer; text-align: left;
+}
+.lm-near button span:first-child { font: 600 0.9rem/1.3 var(--mono); color: var(--ink); }
+.lm-near button:hover span:first-child { color: var(--accent); }
+.lm-near-bar { position: relative; height: 8px; background: rgba(148, 255, 201, 0.07); }
+.lm-near-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(148, 255, 201, 0.6); }
+
+@media (max-width: 900px) {
+  .lm-space-body { grid-template-columns: minmax(0, 1fr); }
+  .lm-space-map { height: 92vw; }
+}
+
+/* ---- one screen: everything without a scroll ---- */
+
+@media (min-width: 901px) and (min-height: 640px) {
+  .lm:has(.lm-fit) { height: 100dvh; overflow: hidden; }
+  .lm-fit { min-height: 0; margin: 0 var(--gutter); display: grid; gap: 12px; }
+  .lm-fit > *, .lm-fit .lm-panel { min-height: 0; }
+  .lm-fit .lm-panel { padding: 12px 14px; }
+  .lm-fit .lm-pane { aspect-ratio: auto; max-height: none; height: auto; }
+  .lm-fit .lm-history { height: auto; }
+  .lm-fit .lm-mirror, .lm-fit .lm-type { max-height: calc(1.55em * 3); }
+  .lm-fit .lm-space-map { min-height: 0; }
+  .lm-area-keys { grid-area: keys; } .lm-area-history { grid-area: history; } .lm-area-words { grid-area: words; }
+  .lm-fit > .lm-line { grid-area: line; }
+
+  /* the line over the keyboard, the history and the map side by side */
+  .lm-layout-grid { grid-template: "line line line" auto "keys history words" minmax(0, 1fr) / minmax(0, 1.45fr) minmax(0, 0.75fr) minmax(0, 1fr); }
+}

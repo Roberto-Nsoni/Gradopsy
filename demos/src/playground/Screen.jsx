@@ -15,7 +15,7 @@ import {
  */
 
 const SIZE = 900;            // the backing store, fixed and stretched by CSS (the cover's rule)
-const FADE = 0.2;
+const FADE = 0.6;            // short, and enough that every alpha reaches 0 (at 0.2, alphas of 1 or 2 never left)
 const MIN_GAP = 0.024;       // how close a sprayed point may land to any other: the brush fills, it does not pile
 
 const toWorld = (event, node) => {
@@ -89,13 +89,13 @@ export default function Screen({ store, tool, radius, active, role, onEdit, onPr
       g.fillRect(0, 0, SIZE, SIZE);
       g.globalCompositeOperation = "source-over";
       if (cached.segs) strokeCut(g, cached.segs);
-      paintPoints(g, s.points, SIZE, SIZE > 620 ? 5.2 : 4.2, pen.current.grabbed, onlyRef.current);
 
       ctx.globalCompositeOperation = "lighter";
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.drawImage(glow.current, 0, 0);
       ctx.globalCompositeOperation = "source-over";
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      paintPoints(ctx, s.points, SIZE, SIZE > 620 ? 5.2 : 4.2, pen.current.grabbed, onlyRef.current);
 
       // what is not signal: the probe and the pen, drawn fresh so they never smear
       if (s.probe) {

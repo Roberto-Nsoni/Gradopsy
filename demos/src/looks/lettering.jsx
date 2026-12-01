@@ -15,13 +15,14 @@
  *   · the repository, because it is the only bridge to who made this.
  */
 
-const REPO = "https://github.com/Roberto-Nsoni/visualML";
+const REPO = "https://github.com/Roberto-Nsoni/Gradopsy";
 
 /* Each plate described in its own words — the title it already carries — rather than in a
    summary written for the cover. The cover has no business paraphrasing them. */
 const PLATES = [
   ["/playground", "playground", "Build a network and watch every neuron draw its own cut"],
   ["/recognize", "recognize", "Draw a digit and watch two trained networks read it"],
+  ["/language", "language", "Type a sentence and watch four language models guess the next letter"],
 ];
 
 const Nav = () => (

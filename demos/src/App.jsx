@@ -5,11 +5,10 @@ import Waiting from "./looks/Waiting";
 import Look, { LooksIndex, TypeIndex } from "./looks/Look";
 import Playground from "./playground/Playground";
 import Recognize from "./recognize/Recognize";
+import Language from "./language/Language";
 
-// The four plates of the old world (demos/, components/, world/) are off the routes, not deleted:
-// the playground replaces all of them and they stay in the repository as reference.
-const ROUTES = { playground: Playground, recognize: Recognize };
-const TITLES = { playground: "Playground", recognize: "Recognize" };
+const ROUTES = { playground: Playground, recognize: Recognize, language: Language };
+const TITLES = { playground: "Playground", recognize: "Recognize", language: "Language" };
 
 /**
  * If a page ever throws while rendering, say so on the tube instead of leaving it black. The

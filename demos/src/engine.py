@@ -1017,7 +1017,7 @@ def pg_close(key):
     return True
 
 
-# ---------- recognize: MNIST, with weights trained offline by scripts/train_mnist.py ----------
+# ---------- recognize: MNIST, with weights trained offline by scripts/export_recognize.py ----------
 #
 # Training sixty thousand digits is minutes of work and does not belong in a tab, so the networks
 # arrive trained — by the same engine, with the script in the repository. Everything the page
@@ -1034,7 +1034,7 @@ REC_TEST = {}
 
 
 def _rec_build(model):
-    """The two architectures, exactly as scripts/train_mnist.py builds them."""
+    """The two architectures, exactly as scripts/export_recognize.py builds them."""
     if model == "mlp":
         return Sequential(Linear(784, 256), ReLU(), Linear(256, 128), ReLU(), Linear(128, 10))
     return Sequential(_Conv2D(1, 8, 5, padding=2), ReLU(), _MaxPool2D(2),
@@ -1321,3 +1321,460 @@ def rec_explain(model, stage, index):
         # relu or flatten: the same number as before, or zero
         res.update(kind=type(m).__name__.lower(), before=round(float(prev.reshape(-1)[index]), 5))
     return res
+
+
+# ---------- language: models of FineWeb-Edu's tokens, trained offline by scripts/train_*.py ----------
+#
+# A bigram, a window MLP, an Elman RNN and a transformer, trained with this engine on the tokens of
+# a byte-pair encoding learned from scratch (gradopsy.data.bpe). The page only ever asks one
+# question of them, in many shapes: given this text, how likely is each character to come next.
+# The answer is the sum over every token that would carry that character, so a model of tokens is
+# drawn a character at a time. Everything is answered here, by the models' own forward passes.
+
+import json as _json
+
+from gradopsy.data import Vocab as _Vocab, clean_characters as _clean_characters
+from gradopsy.data.bpe import BPE as _BPE, chunks as _chunks
+from gradopsy.nn.language import WindowMLP as _WindowMLP, RNN as _LmRNN, Transformer as _LmTransformer, softmax as _lm_softmax
+from gradopsy.ops import Softmax as _Softmax
+
+LM = {}                 # model id -> network
+LM_KIND = {}            # model id -> "bigram", "mlp", "rnn" or "transformer"
+LM_BPE = {}             # model id -> its tokeniser
+LM_GEN = {}
+LM_VOCAB = _Vocab()     # the characters the page draws
+LM_V = len(LM_VOCAB)
+LM_WINDOW = 64          # the RNN and the transformer read at most 64 tokens, as trained
+READ = LM_WINDOW - 1
+TOK_READ = LM_WINDOW - 12   # 52 tokens read before a prediction, leaving room to step through a word
+
+
+def _lm_build(kind, saved, heads, V):
+    """Each architecture, sized from its own weights."""
+    if kind == "bigram":
+        return Linear(V, V, bias=False)
+    if kind == "mlp":
+        d = saved["E"].shape[1]
+        return _WindowMLP(V, saved["hidden.W"].shape[0] // d, d, saved["hidden.W"].shape[1])
+    if kind == "rnn":
+        return _LmRNN(V, saved["U"].shape[0])
+    layers = len([k for k in saved.files if k.endswith(".ln1.gamma")])
+    return _LmTransformer(V, saved["P"].shape[0], saved["E"].shape[1], heads, layers)
+
+
+def lm_load(model, weights_bytes, heads, bpe):
+    """`heads` is the one size the weights cannot tell; `bpe` is the model's tokeniser."""
+    saved = np.load(io.BytesIO(bytes(weights_bytes)))
+    kind = model.split("-")[0]
+    LM_BPE[model] = _BPE(_json.loads(str(bpe))["merges"])
+    V = len(LM_BPE[model])
+    first = saved["W"] if kind in ("bigram", "rnn") else saved["E"]
+    if first.shape[0] != V:
+        raise ValueError(f"{model}: weights for {first.shape[0]} tokens, the tokeniser has {V}")
+    np.random.seed(0)
+    net = _lm_build(kind, saved, heads, V)
+    for name, p in net.parameters():
+        p.data = saved[name].astype(np.float64)
+    net.freeze()
+    if kind == "mlp":
+        # one more row for the padding: the average embedding, so a short text says nothing about its topic
+        net.E_pad = np.vstack([net.E.data, net.E.data.mean(axis=0)])
+    LM[model], LM_KIND[model] = net, kind
+    return {"parameters": int(sum(p.size for _, p in net.parameters(include_non_trainable=True))), "kind": kind}
+
+
+def lm_clean(text):
+    """Any text into the models' alphabet, the same cleaning the corpus went through."""
+    return _clean_characters(str(text))
+
+
+def _lm_onehot(ids, V):
+    ids = np.asarray(ids)
+    real = ids < V
+    out = np.zeros((len(ids), V))
+    out[np.arange(len(ids))[real], ids[real]] = 1.0
+    out[~real] = 1.0 / V        # the MLP's padding (id V): times E, the average embedding
+    return out
+
+
+def _mlp_window(model, ids):
+    """The last k ids. A shorter text starts after a line break, as every document of the corpus,
+    with the average token (id V) before it."""
+    k, V = LM[model].k, len(LM_BPE[model])
+    ids = [int(i) for i in ids]
+    if len(ids) >= k:
+        return ids[-k:]
+    return ([V] * k + list(LM_BPE[model].encode("\n")) + ids)[-k:]
+
+
+def _mlp_p(net, windows):
+    """The MLP on rows of ids: it takes rows of E instead of multiplying one-hots, the same numbers for far less work."""
+    windows = np.atleast_2d(windows)
+    h = np.tanh(net.E_pad[windows].reshape(len(windows), -1) @ net.hidden.W.data + net.hidden.b.data)
+    return _Softmax.forward(h @ net.out.W.data + net.out.b.data)
+
+
+# ---------- reading once, then stepping ----------
+#
+# The RNN keeps the state it ends in, the transformer the keys and values every position left
+# behind (the cache every GPT generates with), and each further token is one step from there
+# instead of a new pass over the whole text. Same modules, same weights, same numbers.
+
+
+def _tf_cached(net, ids, cache):
+    """
+    A transformer over new tokens `ids` (B, t) that follow a prefix whose keys and values are
+    `cache` (one (K, V) per layer, each (1, heads, T0, dk)), or that start the text if it is None.
+    Returns the logits of the new tokens, (B, t, V), and their own keys and values.
+    """
+    B, t = ids.shape
+    T0 = cache[0][0].shape[2] if cache else 0
+    # a one-hot times E is a row of E: the same embedding, without the multiplication
+    x = Tensor(net.E.data[ids] + net.P.data[T0:T0 + t])
+    mask = np.where(np.arange(T0 + t)[None, :] > (T0 + np.arange(t))[:, None], -1e9, 0.0)
+    kept = []
+    for layer, blk in enumerate(net.blocks._modules.values()):
+        a = blk.attn
+        C = x.shape[-1]
+        dk = C // a.heads
+        h = blk.ln1(x)
+        q = a.q(h).reshape(B, t, a.heads, dk).transpose(0, 2, 1, 3)
+        k = a.k(h).reshape(B, t, a.heads, dk).transpose(0, 2, 1, 3)
+        v = a.v(h).reshape(B, t, a.heads, dk).transpose(0, 2, 1, 3)
+        K, Vv = k.data, v.data
+        if cache:
+            K0, V0 = cache[layer]
+            K = np.concatenate([np.broadcast_to(K0, (B,) + K0.shape[1:]), K], axis=2)
+            Vv = np.concatenate([np.broadcast_to(V0, (B,) + V0.shape[1:]), Vv], axis=2)
+        att = _lm_softmax(q @ Tensor(K).transpose(0, 1, 3, 2) * (1 / np.sqrt(dk)) + Tensor(mask))
+        out = (att @ Tensor(Vv)).transpose(0, 2, 1, 3).reshape(B, t, C)
+        x = x + a.proj(out)
+        x = x + blk.fc2(blk.fc1(blk.ln2(x)).relu())
+        kept.append((k.data, v.data))
+    return net.head(net.ln(x)).data, kept
+
+
+def _sym_read(model, ids):
+    """A model having read the token ids: what comes next, and a state to step from."""
+    kind, net, V = LM_KIND[model], LM[model], len(LM_BPE[model])
+    if kind == "transformer":
+        logits, cache = _tf_cached(net, np.asarray(ids).reshape(1, -1), None)
+        return {"model": model, "kind": kind, "p": _Softmax.forward(logits[0, -1]), "cache": cache, "n": len(ids)}
+    if kind == "rnn":
+        logits, h = net([_lm_onehot(ids[t:t + 1], V) for t in range(len(ids))])
+        return {"model": model, "kind": kind, "p": _Softmax.forward(logits[-1].data[0]), "h": h.data}
+    if kind == "mlp":
+        window = _mlp_window(model, ids)
+        return {"model": model, "kind": kind, "p": _mlp_p(net, window)[0], "window": window}
+    return {"model": model, "kind": kind, "p": _Softmax.forward(net.W.data[ids[-1]])}
+
+
+def _sym_advance(state, t):
+    """The state after token t: the transformer's cache one longer, one step of the RNN, the MLP's window moved on, the bigram's last token."""
+    model, kind, net = state["model"], state["kind"], LM[state["model"]]
+    if kind == "transformer":
+        logits, left = _tf_cached(net, np.array([[t]]), state["cache"])
+        cache = [(np.concatenate([K0, k], axis=2), np.concatenate([V0, v], axis=2)) for (K0, V0), (k, v) in zip(state["cache"], left)]
+        return {**state, "p": _Softmax.forward(logits[0, 0]), "cache": cache, "n": state["n"] + 1}
+    V = len(LM_BPE[model])
+    if kind == "rnn":
+        logits, h = net([_lm_onehot([t], V)], Tensor(state["h"]))
+        return {**state, "p": _Softmax.forward(logits[-1].data[0]), "h": h.data}
+    if kind == "mlp":
+        window = state["window"][1:] + [int(t)]
+        return {**state, "p": _mlp_p(net, window)[0], "window": window}
+    return {**state, "p": _Softmax.forward(net.W.data[t])}
+
+
+def _room(state):
+    """Whether one more token fits: only the transformer has a window to fill."""
+    return state["kind"] != "transformer" or state["n"] < LM_WINDOW
+
+
+# ---------- a model of tokens, seen one character at a time ----------
+#
+# The text is split where no token can cross (gradopsy.data.bpe.chunks): what is before the last
+# such edge is read as tokens; what is after it is the word still being written. The chance of
+# each next character is the sum over the tokens that would write it: a token that begins with the
+# unfinished word and goes on adds its next character; a token shorter than the unfinished word is
+# taken, and what follows is read after it. Then every chance is divided by the chance of the
+# unfinished word itself, which is what conditioning on it means.
+
+LM_TOK_STATES = {}
+LM_ENDS = set(" \n.,")
+
+
+def _tok_split(context):
+    c = context or "\n"
+    last = _chunks(c)[-1]
+    return (c, "") if last in (".", ",", "\n") else (c[:len(c) - len(last)], last)
+
+
+def _tok_state(model, prefix):
+    key = (model, prefix[-400:])
+    s = LM_TOK_STATES.get(key)
+    if s is None:
+        s = _sym_read(model, LM_BPE[model].encode(prefix or "\n")[-TOK_READ:])
+        if len(LM_TOK_STATES) > 64:
+            LM_TOK_STATES.pop(next(iter(LM_TOK_STATES)))
+        LM_TOK_STATES[key] = s
+    return s
+
+
+def _tok_walk(state, partial, weight, out, depth=0):
+    vocab = LM_BPE[state["model"]].vocab
+    p = state["p"]
+    for t in np.nonzero(p > 1e-7)[0]:
+        s, w = vocab[t], weight * p[t]
+        if len(s) > len(partial) and s.startswith(partial):
+            out[LM_VOCAB.stoi[s[len(partial)]]] += w
+        elif partial.startswith(s) and w > 1e-4 and depth < 10 and _room(state):
+            _tok_walk(_sym_advance(state, t), partial[len(s):], w, out, depth + 1)
+
+
+def _tok_chars(model, context):
+    """P(next character | context)."""
+    prefix, partial = _tok_split(context)
+    out = np.zeros(LM_V)
+    _tok_walk(_tok_state(model, prefix), partial, 1.0, out)
+    if out.sum() == 0:
+        # a word too unlikely for every way of spelling it to keep a chance: take the one way the
+        # tokeniser spells it, and walk from its last token, whatever it costs
+        ids = LM_BPE[model].encode(partial)
+        state = _tok_state(model, prefix)
+        for t in ids[:-1]:
+            if not _room(state):
+                break
+            state = _sym_advance(state, t)
+        _tok_walk(state, LM_BPE[model].vocab[ids[-1]], 1.0, out)
+    if out.sum() == 0:
+        # not even that: the word is as written, and what comes next is the first character of the next token
+        p = _tok_state(model, context)["p"]
+        for t, s in enumerate(LM_BPE[model].vocab):
+            out[LM_VOCAB.stoi[s[0]]] += p[t]
+    return out / out.sum()
+
+
+def _tok_ahead(model, context, most=4):
+    """The likeliest way the word goes on, a token at a time: the best token that carries the unfinished word, then whole tokens while the word lasts."""
+    prefix, partial = _tok_split(context)
+    s = _tok_state(model, prefix)
+    vocab = LM_BPE[model].vocab
+    fits = [t for t in range(len(vocab)) if vocab[t].startswith(partial) and len(vocab[t]) > len(partial)]
+    if fits:
+        t = max(fits, key=lambda i: s["p"][i])
+        out, ps = vocab[t][len(partial):], [float(s["p"][t])]
+    else:
+        # no token carries the unfinished word: it is finished, and the guess is the next word
+        s = _tok_state(model, context)
+        t = int(np.argmax(s["p"]))
+        out, ps = vocab[t], [float(s["p"][t])]
+    for _ in range(most):
+        if not _room(s):
+            break
+        s = _sym_advance(s, t)
+        t = int(np.argmax(s["p"]))
+        nxt = vocab[t]
+        if nxt[0] in LM_ENDS:
+            break
+        out += nxt
+        ps.append(float(s["p"][t]))
+    return out, ps
+
+
+def lm_probs(model, contexts):
+    """P(next character | context) for a list of contexts at once: (n, V) float32 bytes."""
+    out = np.array([_tok_chars(model, c) for c in contexts])
+    return {"p": out.astype(np.float32).tobytes(), "n": len(contexts)}
+
+
+def lm_probs_along(model, text, n):
+    """P(next character | prefix) after each of the last n+1 prefixes of text, shortest first."""
+    return lm_probs(model, [text[:len(text) - j] for j in range(n, -1, -1)])
+
+
+def lm_read(model, context):
+    """
+    One keystroke's worth: P(next | context), P(next | context + c) for every c the interval shows,
+    and the likeliest continuation of the word.
+    """
+    p = _tok_chars(model, context)
+    # the step after a character only where that character has a real chance: the rest are bands
+    # too thin to carry it, and are sent empty
+    after = np.zeros((LM_V, LM_V))
+    for i in np.nonzero(p > 0.004)[0]:
+        after[i] = _tok_chars(model, context + LM_VOCAB.itos[i])
+    ahead, ahead_p = _tok_ahead(model, context)
+    return {"p": p.astype(np.float32).tobytes(), "after": after.astype(np.float32).tobytes(), "v": LM_V,
+            "ahead": ahead, "ahead_p": ahead_p}
+
+
+def lm_saliency(model, context):
+    """
+    How much each token the model reads moved its prediction: the gradient of log P of the likeliest
+    next token with respect to every input token, its size per position, scaled to the largest and
+    given to each of the token's characters. The same backward pass recognize uses for a pixel.
+    Returns one weight for each of the last n characters.
+    """
+    kind, net = LM_KIND[model], LM[model]
+    V, vocab = len(LM_BPE[model]), LM_BPE[model].vocab
+    ids = np.array(LM_BPE[model].encode(context or "\n"))
+    if kind == "bigram":
+        # the bigram reads one token: all of its light is on it
+        return {"w": [1.0] * len(vocab[ids[-1]]), "n": len(vocab[ids[-1]])}
+    if kind == "mlp":
+        real = ids[-net.k:]
+        ids = np.array(_mlp_window(model, real))
+        x = Tensor(_lm_onehot(ids, V), requires_grad=True)
+        z, xs = net(x), [x]
+    elif kind == "rnn":
+        ids = ids[-READ:]
+        xs = [Tensor(_lm_onehot(ids[t:t + 1], V), requires_grad=True) for t in range(len(ids))]
+        h = Tensor(np.zeros((1, net.h)))
+        for x in xs:
+            h = (x @ net.W + h @ net.U + net.b).tanh()
+        z = net.out(h)
+    else:
+        ids = ids[-READ:]
+        x = Tensor(_lm_onehot(ids, V).reshape(1, len(ids), V), requires_grad=True)
+        z, xs = net(x), [x]
+    last = np.zeros(z.shape)
+    last[-1] = 1.0
+    pick = np.zeros(z.shape)
+    pick[-1, int(np.argmax(z.data[-1]))] = 1.0
+    logp = (z * Tensor(pick)).sum() - (z.exp() * Tensor(last)).sum().log()
+    logp.backward()
+    if kind == "rnn":
+        g = np.array([np.linalg.norm(x.grad) for x in xs])
+    else:
+        g = np.linalg.norm(xs[0].grad.reshape(len(ids), -1), axis=1)
+    if kind == "mlp":
+        g = g[-len(real):]
+        ids = ids[-len(real):]
+    g = np.concatenate([np.full(len(vocab[i]), w) for i, w in zip(ids, g)])
+    g = g / (g.max() or 1.0)
+    return {"w": [float(v) for v in g], "n": len(g)}
+
+
+def lm_generate_open(key, model, seed):
+    LM_GEN[key] = {"model": model, "rng": np.random.default_rng(int(seed)), "state": None, "text": None}
+    return True
+
+
+def _sample(g, p, temperature):
+    q = p ** (1.0 / max(float(temperature), 1e-3))
+    return int(g["rng"].choice(len(q), p=q / q.sum()))
+
+
+def _tok_along(model, p, partial, piece):
+    """
+    P(next character) inside a token just drawn from p, after each of its characters but the last:
+    every token that carries what is written so far adds its next character. The page shows the
+    token a character at a time, and this is what each of those characters had after it.
+    """
+    vocab = LM_BPE[model].vocab
+    rows = []
+    for j in range(1, len(piece)):
+        done = partial + piece[:j]
+        row = np.zeros(LM_V)
+        for t in np.nonzero(p > 1e-7)[0]:
+            v = vocab[t]
+            if len(v) > len(done) and v.startswith(done):
+                row[LM_VOCAB.stoi[v[len(done)]]] += p[t]
+        rows.append(row / row.sum())
+    return rows
+
+
+def lm_generate(key, context, n, temperature=1.0):
+    """
+    n tokens after context, sampled with every probability raised to 1/T and renormalised: below 1
+    the likely win more often, above 1 the unlikely get a chance. The model keeps its state from one
+    step to the next; the transformer reads afresh only when its window is full (then the last 40
+    tokens), so a long text costs no more per step than a short one. Returns what was written, the
+    chance each token had, the distribution after each character inside it, and the distribution of
+    the next character after it.
+    """
+    g = LM_GEN[key]
+    model = g["model"]
+    bpe = LM_BPE[model]
+    written, chosen, along = "", [], []
+    for _ in range(int(n)):
+        s = g["state"] if g["text"] == context else None
+        partial = ""
+        if s is None:
+            # the first token has to carry the word already begun; if no token carries it, the
+            # word is taken as finished and the text is read whole
+            prefix, partial = _tok_split(context)
+            s = _sym_read(model, bpe.encode(prefix or "\n")[-40:])
+            fits = np.array([v.startswith(partial) and len(v) > len(partial) for v in bpe.vocab])
+            p = s["p"] * fits
+            if p.sum() > 0:
+                i = _sample(g, p / p.sum(), temperature)
+                piece = bpe.vocab[i][len(partial):]
+            else:
+                s = _sym_read(model, bpe.encode(context)[-40:])
+                partial = ""
+                i = _sample(g, s["p"], temperature)
+                piece = bpe.vocab[i]
+        else:
+            i = _sample(g, s["p"], temperature)
+            piece = bpe.vocab[i]
+        chosen.append(float(s["p"][i]))
+        along += _tok_along(model, s["p"], partial, piece)
+        g["state"] = _sym_advance(s, i) if _room(s) else _sym_read(model, bpe.encode(context + piece)[-40:])
+        context += piece
+        written += piece
+        g["text"] = context
+    # at a token's edge the next character is the first of the next token
+    nxt = np.zeros(LM_V)
+    np.add.at(nxt, [LM_VOCAB.stoi[v[0]] for v in bpe.vocab], g["state"]["p"])
+    along = np.array(along).reshape(-1, LM_V)
+    return {"chars": written, "p": chosen, "next": nxt.astype(np.float32).tobytes(),
+            "along": along.astype(np.float32).tobytes(), "n_along": len(along)}
+
+
+def lm_generate_close(key):
+    LM_GEN.pop(key, None)
+    return True
+
+
+# ---------- where words live ----------
+#
+# The models hold something after reading a word: the MLP's hidden layer, the RNN's state, the
+# transformer's last vector before its head. Those of the 2,000 commonest words were computed and
+# projected by scripts/embed_words.py; a word typed here is read the same way, put on the same two
+# axes, and compared with all 2,000 by cosine.
+
+LM_WORDS = {}
+
+
+def lm_words_load(model, data_bytes, words):
+    d = np.load(io.BytesIO(bytes(data_bytes)))
+    vectors = d["vectors"].astype(np.float64)
+    LM_WORDS[model] = {"words": list(words), "vectors": vectors, "unit": vectors / np.linalg.norm(vectors, axis=1, keepdims=True),
+                       "mean": d["mean"].astype(np.float64), "axes": d["axes"].astype(np.float64)}
+    return {"coords": d["coords"].astype(np.float32).tobytes(), "share": float(d["share"])}
+
+
+def _lm_word_vector(model, word):
+    """The same reading as scripts/embed_words.py: a space, then the word."""
+    net, kind = LM[model], LM_KIND[model]
+    ids = LM_BPE[model].encode(" " + word)
+    V = len(LM_BPE[model])
+    if kind == "mlp":
+        pad = LM_BPE[model].ids["\n"]
+        return net.features(Tensor(_lm_onehot(([pad] * net.k + ids)[-net.k:], V))).data[0]
+    if kind == "rnn":
+        _, h = net([_lm_onehot(ids[t:t + 1], V) for t in range(len(ids))])
+        return h.data[0]
+    return net.features(Tensor(_lm_onehot(ids, V).reshape(1, len(ids), V))).data[0, -1]
+
+
+def lm_word(model, word, n=8):
+    """Where a word lands on the map, and its n nearest of the 2,000 by cosine."""
+    w = LM_WORDS[model]
+    v = _lm_word_vector(model, word[-(LM_WINDOW - 1):])
+    xy = (v - w["mean"]) @ w["axes"].T
+    sim = w["unit"] @ (v / np.linalg.norm(v))
+    near = np.argsort(-sim)[:n]
+    return {"x": float(xy[0]), "y": float(xy[1]), "near": [int(i) for i in near], "sim": [float(sim[i]) for i in near]}

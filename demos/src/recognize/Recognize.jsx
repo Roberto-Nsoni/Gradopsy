@@ -24,11 +24,11 @@ import "./recognize.css";
  * of a linear unit, the block of a max-pool, the softmax of the logits — with the network's own
  * numbers, all computed by the engine in this tab.
  *
- * Both networks were trained offline by scripts/train_mnist.py with the same engine.
+ * Both networks were trained offline by scripts/export_recognize.py with the same engine.
  */
 
 const BASE = import.meta.env.BASE_URL + "recognize/";
-const REPO = "https://github.com/Roberto-Nsoni/visualML";
+const REPO = "https://github.com/Roberto-Nsoni/Gradopsy";
 const MODELS = { mlp: "MLP", cnn: "CNN" };
 const EMBED_DIGITS = 2000;          // test digits in the "where it lands" picture
 const PCA_STEPS = 50;               // subspace iterations for its two axes (see rec_embed_axes)
@@ -342,6 +342,7 @@ export default function Recognize() {
         <nav className="pg-nav" aria-label="Demos">
           <a href="/playground">playground</a>
           <a href="/recognize" aria-current="page">recognize</a>
+          <a href="/language">language</a>
         </nav>
         <div className="rc-models" role="group" aria-label="Which network reads the digit">
           {Object.entries(MODELS).map(([id, name]) => (

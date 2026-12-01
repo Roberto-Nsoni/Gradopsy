@@ -38,11 +38,11 @@ export function paintGround(ctx, run, size) {
   for (let row = 0; row < run.n; row++) {
     for (let col = 0; col < run.n; col++) {
       const { cls, sure } = sample(col, row);
-      // How hard the field is driven. Pulled back from 0.40 and 0.31: the classified ground is
-      // what the lettering has to be read against, and a sixth off it is worth more than any
-      // brightening of the type — 1.5 points of contrast against 0.2.
+      // How hard the field is driven. Pulled back from 0.40 and 0.31, then again from 0.34 and
+      // 0.27: the classified ground is what the green lettering has to be read against, and at
+      // the old drive the two greens ran together.
       const c = sure < 0.04 ? bg
-        : mix(bg, cls === 0 ? green : blue, cls === 0 ? 0.05 + sure * 0.29 : 0.04 + sure * 0.23);
+        : mix(bg, cls === 0 ? green : blue, cls === 0 ? 0.03 + sure * 0.18 : 0.03 + sure * 0.16);
       const p = (row * run.n + col) * 4;
       image.data[p] = c[0]; image.data[p + 1] = c[1]; image.data[p + 2] = c[2]; image.data[p + 3] = 255;
     }
@@ -95,8 +95,8 @@ export const VARS = {
   "--edge": "rgba(148, 255, 201, 0.6)",
 };
 
-/** The trace and the observations, drawn onto a layer that is faded rather than cleared. */
-export function paintTrace(ctx, run, size, pts, labels, held) {
+/** The trace, drawn onto a layer that is faded rather than cleared. */
+export function paintTrace(ctx, run, size) {
   const segs = boundarySegments(run.field, run.confidence, run.n, size);
   const trace = new Path2D();
   for (const [x0, y0, x1, y1] of segs) { trace.moveTo(x0, y0); trace.lineTo(x1, y1); }
@@ -107,7 +107,10 @@ export function paintTrace(ctx, run, size, pts, labels, held) {
                                  ["rgba(200, 255, 226, 0.85)", 1.7]]) {
     ctx.strokeStyle = colour; ctx.lineWidth = width; ctx.stroke(trace);
   }
+}
 
+/** The observations, drawn fresh every frame: a moving dot leaves no wake. */
+export function paintPoints(ctx, size, pts, labels, held) {
   pts.forEach(([x, y], i) => {
     const px = ((x + 1) / 2) * size, py = size - ((y + 1) / 2) * size;
     const ink = SCOPE.classInk[labels[i]];
