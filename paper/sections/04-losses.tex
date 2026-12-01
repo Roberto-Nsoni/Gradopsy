@@ -21,6 +21,22 @@ the backward pass is the softmax minus the one-hot labels, divided by the batch 
 ever building the softmax into the graph. This is both cheaper and numerically safer than composing
 a softmax with a logarithm.
 
+\subsection{Cross-entropy against a distribution}
+\label{sec:soft-ce}
+\code{SoftCrossEntropyFromLogits} replaces the one-hot labels by a distribution $q_i$ over the $K$
+classes for each example, as distillation needs (Section~\ref{sec:distillation}). With $\log p_{ik}$
+computed as $z_{ik} - m_i - \log\sum_j e^{z_{ij} - m_i}$, as above,
+\begin{equation}
+  L = -\frac{1}{N}\sum_{i=1}^{N}\sum_{k} q_{ik}\log p_{ik},
+  \qquad \frac{\partial L}{\partial z_{ik}} = \frac{1}{N}\big(p_{ik} - q_{ik}\big),
+\end{equation}
+where the gradient uses $\sum_k q_{ik} = 1$. With a one-hot $q$ it is the cross-entropy above. The
+loss is linear in $q$, so a mixed target is the same as mixing the two losses,
+\begin{equation}
+  L\big(s\,q^{\text{teacher}} + (1-s)\,Y\big) = s\,L(q^{\text{teacher}}) + (1-s)\,L(Y),
+\end{equation}
+and the mixture of Section~\ref{sec:distillation} needs only one loss.
+
 \subsection{Binary cross-entropy from logits}
 For a single logit $z$ and a label $y\in\{0,1\}$, in the stable form
 \begin{equation}

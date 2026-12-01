@@ -1,4 +1,4 @@
-\section{Operations}
+\section{Operations and layers}
 \label{sec:ops}
 
 Each operation is listed with its forward rule and the gradient it sends to each of its inputs,
@@ -10,6 +10,10 @@ condition holds and $0$ elsewhere (a boolean array used as numbers). When an inp
 its gradient is then summed over the broadcast axes by \code{reduce\_grad}
 (Section~\ref{sec:autodiff}).
 
+Convolution and max pooling are operations of their own, with a backward pass written by hand. Every
+other layer, from the linear layer to the transformer, is composed from the operations in the
+tables, so its gradient needs no new code and is checked like any composite graph.
+
 \subsection{Elementwise and linear algebra}
 \begin{center}
 \renewcommand{\arraystretch}{2.4}\renewcommand{\dL}[1]{\dfrac{\partial L}{\partial #1}}  % full-size fractions in the tables
@@ -20,7 +24,7 @@ operation & forward & gradient \\
 negation       & $v = -a$                  & $\dL{a} = -\dL{v}$ \\
 addition       & $v = a + b$               & $\dL{a} = \dL{v}$,\ \ $\dL{b} = \dL{v}$ \\
 product        & $v = a \ast b$            & $\dL{a} = \dL{v} \ast b$,\ \ $\dL{b} = \dL{v} \ast a$ \\
-power ($p\in\mathbb{Z}$) & $v = a^{p}$     & $\dL{a} = \dL{v} \ast p\, a^{p-1}$ \\
+power ($p\in\R$) & $v = a^{p}$          & $\dL{a} = \dL{v} \ast p\, a^{p-1}$ \\
 exponential    & $v = \beta^{a}$           & $\dL{a} = \dL{v} \ast \beta^{a} \ln\beta$ \quad ($\beta = e$ by default) \\
 logarithm      & $v = \log_\beta a$        & $\dL{a} = \dL{v} \ast \dfrac{1}{a \ln \beta}$ \\
 sum            & $v = \sum_{\text{axes}} a$ & $\dL{a} = \dL{v}$ broadcast back to the shape of $a$ \\
@@ -49,9 +53,17 @@ tanh    & $v = \tanh a$                    & $\dL{a} = \dL{v} \ast (1 - v^2)$ \\
 \end{tabular}
 \end{center}
 Sigmoid and tanh reuse their own output $v$ in the backward pass instead of recomputing it.
+GELU is used in its tanh approximation,
+\begin{equation}
+  v = \tfrac12\, a \left(1 + \tanh\!\Big(\sqrt{2/\pi}\,\big(a + 0.044715\, a^3\big)\Big)\right),
+\end{equation}
+composed from the operations above, so its gradient comes from theirs.
 
 \subsection{Linear layers}
-\code{Linear(n\_in, n\_out)} computes $Y = XW + b$ for a batch $X \in \R^{N\times n_\text{in}}$,
+\begin{signature}
+Linear(in_features: int, out_features: int, bias: bool = True)
+\end{signature}
+computes $Y = XW + b$ for a batch $X \in \R^{N\times n_\text{in}}$,
 with $W \in \R^{n_\text{in}\times n_\text{out}}$ and $b \in \R^{n_\text{out}}$ broadcast over the
 batch. It is composed of a matrix product and an addition, so its gradients come from the table
 above; in particular $\dL{b_j} = \sum_{n} \dL{Y_{nj}}$, the sum over the batch that \code{reduce\_grad} does. Weights are
@@ -60,6 +72,9 @@ biases as zero. \code{MLP}~\cite{upc-aa1} chains \code{Linear} layers with an ac
 and none after the last, which therefore outputs logits.
 
 \subsection{Convolution}
+\begin{signature}
+Conv2D(in_channels: int, out_channels: int, k: int, padding: int = 0, bias: bool = True)
+\end{signature}
 \code{conv2d} takes $x \in \R^{N\times C\times H\times W}$, a filter bank
 $w \in \R^{O\times C\times k_h\times k_w}$ and a bias $b \in \R^{O}$, stride $1$ and zero padding
 $p$. With $\tilde x$ the padded input, it computes the cross-correlation (as every framework does,
@@ -81,7 +96,10 @@ over $(u, v)$ as the forward pass, adding each offset's share into \code{x.grad}
 padding off.
 
 \subsection{Max pooling}
-\code{maxpool2d(k)} reshapes each $k\times k$ block of the input into its own axes and takes the
+\begin{signature}
+MaxPool2D(k: int = 2)
+\end{signature}
+reshapes each $k\times k$ block of the input into its own axes and takes the
 maximum over them, $y_{n,c,i,j} = \max_{0\le u,v<k} x_{n,c,ki+u,\,kj+v}$. Writing
 $\operatorname{up}(\cdot)$ for repeating every value $k$ times along both spatial axes (so that it
 covers its block again), the gradient is
@@ -92,3 +110,78 @@ which is exactly the code: \code{mask = x == y.repeat(k, 2).repeat(k, 3)}, times
 repeated the same way. It flows only to the position that won each block. If two values of a block
 tie for the maximum, both receive it; with real-valued inputs this has probability zero. A max-pool
 has no parameters.
+
+\subsection{Embeddings}
+There is no embedding class. A token $t \in \{0, \dots, V-1\}$ enters as the one-hot row
+$e_t \in \R^V$, and \code{Linear(V, C, bias=False)} computes $e_t E$, which is row $t$ of $E \in \R^{V\times C}$: the embedding of the token.
+No new operation is needed. The gradient is the one of the matrix product, $\dL{E} = X\T\dL{H}$, so
+every position adds its gradient to the row of its token and the other rows get zero. With $C = V$
+and the output used as logits, this layer alone is a bigram model.
+
+\subsection{Recurrent layer}
+\begin{signature}
+RNN(V: int, h: int)
+\end{signature}
+is an Elman recurrent layer~\cite{upc-aa2} with a state of size \code{h}: for a sequence
+$x_1, \dots, x_T$ of one-hot rows,
+\begin{equation}
+  h_t = \tanh\big(x_t W + h_{t-1} U + b\big), \qquad h_0 = 0,
+\end{equation}
+with the same $W$, $U$ and $b$ at every step, and a linear layer gives the logits of each step
+from $h_t$. Unlike a feed-forward network over a window, the number of parameters does not depend
+on the length of the sequence. The loop over $t$ runs in Python and builds one graph through every
+step, so \code{backward()} on it is backpropagation through time, and the gradient of each weight is
+the sum of its gradients at every step. The gradient reaching $h_k$ from $h_t$ is multiplied by
+$\partial h_j/\partial h_{j-1} = \operatorname{diag}(1 - h_j^2)\,U\T$ for every $j$ in between, so
+it can vanish or explode over long sequences; the RNN of Section~\ref{sec:language} is trained with
+the norm of the whole gradient clipped to $1$.
+
+\subsection{Attention}
+\begin{signature}
+Attention(c: int, heads: int, t: int)
+\end{signature}
+is causal multi-head self-attention~\cite{vaswani2017, upc-aa2} over windows of up to \code{t} positions of
+width \code{c}. For $X \in \R^{T\times C}$, three linear layers give $Q = XW_Q$, $K = XW_K$ and $V = XW_V$, and each head
+computes
+\begin{equation}
+  \operatorname{attn}(X) = \operatorname{softmax}\!\Big(\frac{QK\T}{\sqrt{d}} + M\Big)\,V,
+\end{equation}
+with the softmax over each row. Dividing by $\sqrt{d}$ keeps the scores at variance $1$ when the
+entries of $Q$ and $K$ have variance $1$, so the softmax does not saturate for large $d$. The mask
+has $M_{ij} = -10^9$ for $j > i$ and $0$ otherwise: after the exponential, a position gives weight
+$0$ to every later one, so a model trained on whole sequences cannot use the token it has to predict.
+The $h$ heads, of size $d = C/h$, are computed together by reshaping $(B, T, C)$ into
+$(B, h, T, d)$; their outputs are concatenated and multiplied by a last linear layer. The softmax
+is composed as $e^{z - m}/\sum_j e^{z_j - m}$, with $m$ the maximum of the row taken as a constant,
+so all the gradients come from the tables above.
+
+\subsection{Layer normalisation}
+\begin{signature}
+LayerNorm(c: int)
+\end{signature}
+normalises the $C$ features of each position to mean $0$ and variance $1$, and
+then scales and shifts them with learnt $\gamma, \beta \in \R^C$:
+\begin{equation}
+  \operatorname{LN}(x) = \gamma \ast \frac{x - \mu}{\sqrt{\sigma^2 + 10^{-5}}} + \beta,
+  \qquad \mu = \tfrac{1}{C}\textstyle\sum_c x_c,\quad \sigma^2 = \tfrac{1}{C}\sum_c (x_c - \mu)^2.
+\end{equation}
+It is composed from mean, subtraction, product and the power $-\tfrac12$.
+
+\subsection{Transformer}
+\begin{signature}
+Block(c: int, heads: int, t: int)
+Transformer(V: int, t: int, c: int, heads: int, layers: int)
+\end{signature}
+A \code{Block} is a transformer block~\cite{vaswani2017, upc-aa2}: attention followed by an MLP applied to each
+position, each with a residual connection. It normalises before each sub-block (pre-norm, as in
+GPT-2~\cite{radford2019}) instead of after the sum as in the original transformer:
+\begin{equation}
+  x \leftarrow x + \operatorname{attn}(\operatorname{LN}(x)), \qquad
+  x \leftarrow x + W_2\max\big(0,\, W_1\operatorname{LN}(x)\big),
+\end{equation}
+with a hidden layer of $4C$. The residual path then has no normalisation between the last block and
+the first, which makes deeper stacks easier to train. \code{Transformer} adds
+a learnt position embedding $P \in \R^{T\times C}$ to the token embeddings, since attention alone does
+not depend on the order of the positions, applies the blocks and a last layer normalisation, and
+maps to the logits with a linear layer. It is a decoder only: masked self-attention and no encoder.
+Because the positions are learnt, it cannot read windows longer than the $T$ it was built with.

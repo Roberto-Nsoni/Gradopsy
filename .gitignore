@@ -4,6 +4,7 @@
 TODO.md
 __pycache__
 *.ipynb
+!paper/experiments.ipynb
 .coverage
 .vscode
 *.egg-info/
@@ -18,7 +19,6 @@ node_modules/
 /data/
 
 # LaTeX build files (paper/)
-paper/main.pdf
 *.aux
 *.bbl
 *.blg

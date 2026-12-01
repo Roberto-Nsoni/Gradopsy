@@ -1,0 +1,60 @@
+\begin{table}[H]
+\small
+\begin{minipage}[t]{0.49\linewidth}
+\centering
+\begin{tabular}[t]{@{}lr@{}}
+\toprule
+run & bits / char \\
+\midrule
+\multicolumn{2}{@{}l}{\emph{1. batch and learning rate}} \\
+\quad 32, $\alpha = 10^{-3}$ (first) & 1.5438 \\
+\quad 32, $\alpha = 2\cdot10^{-3}$ & 1.5108 \\
+\quad 32, $\alpha = 4\cdot10^{-3}$ & 1.5028 \\
+\quad 128, $\alpha = 10^{-3}$ & 1.5763 \\
+\quad 128, $\alpha = 4\cdot10^{-3}$ & 1.5109 \\
+\quad 128, $\alpha = 8\cdot10^{-3}$ & 1.5081 \\
+\quad 512, $\alpha = 8\cdot10^{-3}$ & 1.5419 \\
+\multicolumn{2}{@{}l}{\emph{2. schedule}} \\
+\quad linear decay & 1.5064 \\
+\quad cosine & 1.5097 \\
+\quad hold, then decay & 1.5007 \\
+\quad linear, 1,000 warmup & 1.5098 \\
+\quad linear, clipped & 1.5069 \\
+\quad clipped, $\alpha = 10^{-2}$ & 2.0033 \\
+\multicolumn{2}{@{}l}{\emph{3. weight $s$ of the teacher}} \\
+\quad 0, text only & 1.5094 \\
+\quad 0.3 & 1.4922 \\
+\quad 0.5 & 1.4824 \\
+\quad 0.7 & 1.4823 \\
+\quad 1, teacher only & 1.5007 \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.49\linewidth}
+\centering
+\begin{tabular}[t]{@{}lr@{}}
+\toprule
+run & bits / char \\
+\midrule
+\multicolumn{2}{@{}l}{\emph{4. shape}} \\
+\quad GELU & 1.4754 \\
+\quad 4 heads & 1.4861 \\
+\quad weight decay 0.1 & 1.4852 \\
+\quad 320 wide, 4 blocks (6.3M) & 1.4791 \\
+\quad 384 wide, 3 blocks (6.9M) & 1.4793 \\
+\quad 192 wide, 10 blocks (5.2M) & 1.5069 \\
+\multicolumn{2}{@{}l}{\emph{5. tokens}} \\
+\quad 41.0M & 1.5302 \\
+\quad 81.9M & 1.4823 \\
+\quad 163.8M & 1.4484 \\
+\quad 327.7M & 1.4239 \\
+\multicolumn{2}{@{}l}{\emph{6. seed 1}} \\
+\quad settings of stage 4 & 1.4932 \\
+\quad GELU & 1.4847 \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\caption{The settings tried in PyTorch on the GPU, each stage starting from the best of the one before (batch, then learning rate, in stage 1). Every run starts from the engine's own initial weights, reads the same stretch of FineWeb-Edu, and is scored on the same 1,024 held-out windows. Unless the row says otherwise: width 256, 6 blocks, 8 heads, ReLU, 5.8M parameters, batch 128, $\alpha = 6\cdot10^{-3}$, 81.9M tokens, and $s = 1$ (the teacher only) in stages 1 and 2, $s = 0.7$ from stage 3 on.}
+\label{tab:sweep}
+\end{table}

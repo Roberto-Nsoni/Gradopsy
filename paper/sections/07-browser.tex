@@ -8,17 +8,60 @@ bridge module (\code{demos/src/engine.py}) that exposes a few functions to JavaS
 the mathematics is reimplemented in JavaScript: the page only sends inputs across and draws the
 arrays that come back.
 
-\paragraph{Identical numbers.} Running the same optimizer races and MLP training in native Python
-and in Pyodide produces bit-identical results (measured in \code{demos/spike/}), which is expected:
-both execute the same NumPy code on IEEE~754 doubles.
+Pyodide runs this kind of code about $2.5$--$2.9\times$ slower than native Python, and while Python
+computes, the page cannot respond. Every call from the page is therefore kept short: work that
+takes longer, such as training or reading a long text, is split into pieces that run between
+animation frames, so the tab never blocks.
 
-\paragraph{Speed.} Pyodide runs about $2.5$--$2.9\times$ slower than native for this workload; a
-step of a small MLP takes about $2.4$\,ms, fast enough to train live inside animation frames. The
-page advances training a few milliseconds per frame, so the tab never blocks.
+The website has three demos, one per page, and all three follow this pattern: the page holds the
+interface and the drawing, and asks the engine for every number. The playground trains a network
+live, in the tab. The other two run networks trained offline by the engine, the MNIST networks and
+the language models of Section~\ref{sec:experiments}, whose weights the page downloads.
 
-\paragraph{What runs where.} The playground trains small MLPs live in the tab. The MNIST networks of
-Section~\ref{sec:experiments} are trained offline with the same engine
-(\code{scripts/train\_mnist.py}); the page loads their weights and computes every prediction,
-saliency map and intermediate activation it shows with the engine, in the tab.
+\subsection{Playground}
+The visitor draws a 2D dataset, builds an MLP layer by layer and trains it with any of the
+optimizers of Section~\ref{sec:optim}. Training runs live in the tab: a step of a small MLP takes
+about $2.4$\,ms, and the page advances training a few milliseconds per frame. After every epoch the
+parameters are stored as one flat vector, a few kilobytes for a network of a few hundred
+parameters, so any moment of the run can be loaded back into a copy of the network and drawn
+exactly, every neuron's output over the plane and every weight, or resumed from there. In long
+runs only every other snapshot is kept, as the run grows.
 
-% TODO(author): a diagram of the bridge (page <-> engine.py <-> ml package).
+\subsection{Recognize}
+The visitor draws a digit and the page reads it with the two MNIST networks of
+Section~\ref{sec:mnist}, trained by \code{scripts/export\_recognize.py}. Everything it shows is
+computed by the engine on those weights: the prediction, the output of every stage of the forward pass, and, for any of those values, how it came about (the
+products and the bias it sums) and its gradient with respect to every pixel, by the engine's own
+backward pass on a frozen network (Section~\ref{sec:autodiff}).
+
+\subsection{Language}
+The visitor types, and the four language models of Section~\ref{sec:language} predict what comes
+next. Their weights are stored in \code{float16}, which halves the download at no measurable cost
+(Table~\ref{tab:quantize}). The page shows their predictions per character, as a keyboard whose
+keys grow with the probability of coming next. The models, however, predict tokens, and a token can
+be several characters long, so the probability of each next character has to be built from the
+probabilities of the next token.
+
+Tokens never cross a space, a mark or a line break, so the text is split at the last of them. The
+part before it is read as tokens, and gives the probability $P(t)$ of every next token $t$. The part
+after it, $w$, is the word still being written: in \code{"the capital of spa"}, $w = \code{" spa"}$.
+Then
+\begin{equation}
+\begin{split}
+  P(c \mid \text{text}) \;\propto\; &\sum_{t\,:\ t \text{ starts with } wc} P(t) \\
+  {}+{} &\sum_{t\,:\ w \text{ starts with } t} P(t)\; P(c \mid \text{the rest of } w \text{ after } t).
+\end{split}
+\end{equation}
+The first sum takes the next token as the one that finishes $w$ and goes on: every token that
+starts with $w$ followed by $c$, like \code{" space"} for $c = \code{c}$, adds its probability to
+$c$. The second sum takes the next token as only a piece of $w$, like \code{" sp"}: the model reads
+it, and the rest of $w$, here \code{"a"}, is handled the same way from there, so the sum is
+recursive. Branches below $10^{-4}$ are cut. The result is normalised over $c$, which conditions on
+$w$ having been written.
+
+Each keystroke asks for many of these distributions. To avoid reading the whole text again for
+each, the page keeps what a model has already read: the RNN its last state, and the transformer the
+keys and values of every position, so that a new token is a forward pass of length one. The models
+can also write on by themselves: the next token is sampled from the probabilities raised to $1/\tau$
+and renormalised, for a temperature $\tau$ the visitor chooses, instead of always taking the
+likeliest one~\cite{upc-aa2}.

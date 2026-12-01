@@ -1,0 +1,15 @@
+\begin{table}[H]
+\centering
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+model & reads & parameters & tokens seen & bits / character \\
+\midrule
+bigram & the last token & 4.2M & 18.0M & 2.138 \\
+window MLP & 64 tokens, side by side & 1.6M & 3.1M & 2.384 \\
+Elman RNN & 64 tokens, one state & 1.1M & 10.2M & 1.927 \\
+transformer & 64 tokens, attention & 5.8M & 163.8M & 1.415 \\
+\bottomrule
+\end{tabular}
+\caption{The four models of the page on 4,000 held-out positions of FineWeb-Edu, with the weights the page downloads (float16). A uniform guess over the 41 characters would cost 5.36 bits per character. Tokens seen: the next tokens each was trained on; the transformer also learnt from the teacher's distributions.}
+\label{tab:ladder}
+\end{table}

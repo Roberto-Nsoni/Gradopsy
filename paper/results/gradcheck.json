@@ -1,0 +1,14 @@
+{
+ "text": {
+  "loss": 8.485068960874315,
+  "loss_difference": 0.0,
+  "largest_gradient": 0.07574978810545835,
+  "largest_difference": 1.734723475976807e-16
+ },
+ "teacher": {
+  "loss": 8.46518546980468,
+  "loss_difference": 0.0,
+  "largest_gradient": 0.10729489150774092,
+  "largest_difference": 1.457167719820518e-16
+ }
+}

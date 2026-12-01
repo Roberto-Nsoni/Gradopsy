@@ -1,0 +1,1 @@
+{"source": "data/sweep/s7-384x6-lr0.004.pt", "parameters": 12247040, "rank": 100, "c": 384, "layers": 6, "full": 1.4552795644892276, "factored_parameters": 5777408, "factored": 1.876851587917664, "retrained_16384000": 1.513177285877402, "retrained_81920000": 1.4690572680836986}

@@ -1,0 +1,15 @@
+{
+ "text_only": {
+  "bits_per_char": 1.5229,
+  "parameters": 5806080
+ },
+ "teacher": {
+  "parameters": 156263424,
+  "layers": 12,
+  "width": 1024,
+  "vocab": 2048,
+  "hours": 7.002,
+  "tokens": 1786773504,
+  "bits_per_char": 1.014940110486357
+ }
+}

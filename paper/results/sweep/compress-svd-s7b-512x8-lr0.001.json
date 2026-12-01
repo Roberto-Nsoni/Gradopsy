@@ -1,0 +1,1 @@
+{"source": "data/sweep/s7b-512x8-lr0.001.pt", "parameters": 27352064, "rank": 49, "c": 512, "layers": 8, "full": 1.5154393745249026, "factored_parameters": 5798912, "factored": 3.047562616363941, "retrained_16384000": 1.5974370634647945, "retrained_81920000": 1.507248497624384}

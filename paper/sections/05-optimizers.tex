@@ -7,7 +7,16 @@ a \emph{closure} that zeroes the gradients, runs the forward pass and calls \cod
 The methods and their notation follow~\cite{upc-om, nocedal2006}.
 
 \subsection{First order}
-With learning rate $\alpha$:
+\begin{signature}
+SGD(params: Iterator[tuple[str, Tensor]], lr: float)
+Momentum(params: Iterator[tuple[str, Tensor]], lr: float, beta: float = 0.9)
+RMSProp(params: Iterator[tuple[str, Tensor]], lr: float,
+        rho: float = 0.9, eps: float = 1e-8)
+Adam(params: Iterator[tuple[str, Tensor]], lr: float = 0.001,
+     b1: float = 0.9, b2: float = 0.999, eps: float = 1e-8)
+\end{signature}
+\code{params} is what \code{Module.parameters()} yields, pairs of a name and a tensor. With learning
+rate $\alpha$:
 \begin{align}
   \text{SGD:}\quad & x_{k+1} = x_k - \alpha g_k, \\
   \text{Momentum:}\quad & v_{k+1} = \beta v_k + g_k, \qquad x_{k+1} = x_k - \alpha v_{k+1}
@@ -27,7 +36,11 @@ and Adam~\cite{kingma2015}, momentum and RMSProp together with bias correction:
 with $\beta_1 = 0.9$, $\beta_2 = 0.999$, $\varepsilon = 10^{-8}$. Squares and square roots are
 elementwise.
 
-\paragraph{Learning-rate schedule.} \code{LinearDecay} decays the rate linearly from $\alpha_0$ to
+\paragraph{Learning-rate schedule.}
+\begin{signature}
+LinearDecay(optimizer: Optimizer, alpha_0: float, k_ld: int)
+\end{signature}
+decays the rate linearly from $\alpha_0$ to
 $0.01\,\alpha_0$ over the first $k_{ld}$ steps and keeps it there:
 $\alpha_k = (1 - k/k_{ld})\,\alpha_0 + (k/k_{ld})\, 0.01\,\alpha_0$ for $k \le k_{ld}$.
 

@@ -2,14 +2,35 @@
 \label{sec:reproducibility}
 
 Everything in this document can be regenerated from the repository.
-\begin{lstlisting}
-pytest -q                                  # 130 tests, including every gradient check
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+pytest -q                                  # 140 tests, including every gradient check
 python scripts/get_mnist.py                # MNIST into data/raw/mnist, md5-checked
-python scripts/train_mnist.py --report     # both models x 3 seeds -> demos/public/recognize/
+python scripts/export_recognize.py --report     # both models x 3 seeds -> demos/public/recognize/
 cd paper && python make_tables.py          # the MNIST table of section 8 from those files
 jupyter nbconvert --to notebook --execute --inplace experiments.ipynb
                                            # linear regression, curves, shifts (~20 min)
+python make_language.py                    # the language tables, figure and numbers of section 8
 latexmk -pdf main.tex
 \end{lstlisting}
 Training is deterministic given the seed. The published weights, the training logs and the
 per-seed results are in \code{demos/public/recognize/}.
+
+The language models take longer, and the teacher a GPU:
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+python scripts/gpt/fineweb_bpe.py          # FineWeb-Edu cleaned, BPE of 2,048 learned and applied
+python scripts/train_bigram.py
+python scripts/train_mlp.py
+python scripts/train_rnn.py
+python scripts/gpt/train_gpt.py           # the teacher, PyTorch on a GPU
+python scripts/gpt/label.py                # its 16 likeliest next tokens at every position
+python scripts/gpt/sweep.py stage.json     # the settings, PyTorch on a GPU
+python scripts/gpt/replica.py grad         # the gradients of the engine against PyTorch's
+python scripts/gpt/replica.py text         # the transformer again in PyTorch
+python scripts/gpt/replicas.py all         # the other models again in PyTorch
+python scripts/gpt/replicas.py score       # both versions of every model, measured the same way
+python scripts/train_student.py student 20000       # the page's transformer, by the engine
+python scripts/gpt/compress.py quantize weights.npz
+python scripts/evaluate_language.py        # the four models, on the float16 weights the page loads
+\end{lstlisting}
+The weights the page loads are in \code{demos/public/language/}; the outputs of the GPU runs, the
+training logs and the gradient check that \code{make\_language.py} reads are in \code{paper/results/}.

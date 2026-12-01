@@ -1,0 +1,17 @@
+\begin{table}[H]
+\centering
+\begin{tabular}{@{}llrr@{}}
+\toprule
+model & measure & Gradopsy & PyTorch \\
+\midrule
+MNIST MLP & test accuracy (\%) & 98.49 & 98.49 \\
+MNIST CNN & test accuracy (\%) & 98.85 & 98.84 \\
+bigram & bits / character & 2.138 & 2.138 \\
+window MLP & bits / character & 2.384 & 2.374 \\
+RNN & bits / character & 1.927 & 1.927 \\
+transformer, text only & bits / character & 1.523 & 1.522 \\
+\bottomrule
+\end{tabular}
+\caption{Every model of the website trained twice, by the engine and by PyTorch, from the same initial weights, on the same batches, with the same optimiser and schedule, and measured the same way: MNIST on its test set (seed 0, the published one), the language models as in Table~\ref{tab:ladder}. The transformer is the one trained on the text alone, with the first settings of Table~\ref{tab:sweep}.}
+\label{tab:replicas}
+\end{table}

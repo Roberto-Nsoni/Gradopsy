@@ -1,0 +1,17 @@
+\begin{table}[H]
+\centering
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+& \multicolumn{3}{c}{trained} & \multicolumn{4}{c}{factored to 5.8M} \\
+\cmidrule(lr){2-4} \cmidrule(l){5-8}
+model & parameters & tokens & bits / char & rank & as is & +16.4M & +81.9M \\
+\midrule
+final run & 5.8M & 163.8M & 1.448 & & & & \\
+384 wide, 6 blocks & 12.2M & 77.7M & 1.455 & 100 & 1.877 & 1.513 & 1.469 \\
+512 wide, 8 blocks & 27.4M & 34.8M & 1.516 & 49 & 3.048 & 1.597 & 1.507 \\
+768 wide, 8 blocks & 59.9M & 15.9M & 1.656 & 22 & 3.234 & 1.738 & 1.606 \\
+\bottomrule
+\end{tabular}
+\caption{Larger transformers trained with the compute of the final run (left), and the same models factored down to the final run's size (right): the rank of the factors, and the bits per character right after factoring and after training on 16.4M and 81.9M more tokens.}
+\label{tab:compute}
+\end{table}

@@ -1,6 +1,9 @@
 \section{Verification}
 \label{sec:verification}
 
+The engine is checked at two scales: every operation against a numerical gradient, and every
+trained model against the same model trained in PyTorch.
+
 \subsection{Gradient checking}
 Every differentiable operation is tested against a numerical gradient before it is used. For a
 tensor $t$ and a function $F$ whose output is summed to a scalar, each entry of the analytical
@@ -17,28 +20,63 @@ cross-entropy, and a complete convolutional network (convolution, ReLU, max-pool
 cross-entropy) with respect to every parameter. The convolution is additionally compared with a
 direct, loop-by-loop evaluation of its definition.
 
+\subsection{Against PyTorch}
+\label{sec:replica}
+A numerical gradient is too slow for networks of millions of parameters, and it checks each
+operation, not the network built from them. So every model of the website was also written in
+PyTorch (\code{scripts/gpt/replica.py} and \code{replicas.py}), as plain functions over a dictionary
+of the engine's own parameters: both start from the same weights, which the engine builds with its
+seed and PyTorch copies.
+
+\paragraph{Gradients.} On one batch of real text, in \code{float64}, the largest difference between
+the gradients of the engine's transformer and of its PyTorch copy, over all 5.8M parameters, is
+$\gradTextDiff$ for the cross-entropy and $\gradTeacherDiff$ for the cross-entropy against a
+distribution (Section~\ref{sec:soft-ce}), for gradients of up to $\gradTextScale$: they are equal up
+to the rounding of a double.
+
+\paragraph{Training.} Each model was then trained again in PyTorch on a GPU, with the same batches
+(drawn from the same random generator), optimiser, schedule and precision as the engine's run, and
+both final models measured the same way. Over thousands of steps the results cannot be identical,
+since sums are done in a different order on a GPU and the differences grow, but they should be
+equally good. Table~\ref{tab:replicas} and Figure~\ref{fig:replica} show that they are: the largest
+difference, \replicaMaxGap{} bits per character for the window MLP, is the size of the difference
+between two seeds of the same run (Section~\ref{sec:sweep}).
+
+\input{generated/replicas}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/replica.pdf}
+\caption{The transformer trained on the text alone by the engine on a CPU and by PyTorch on a GPU,
+from the same weights and on the same batches. Bits per character on 128 held-out windows, every
+500 steps.}
+\label{fig:replica}
+\end{figure}
+
 \subsection{Test inventory}
-% TODO(author): regenerate this table if tests are added (pytest --collect-only -q).
+% pytest --collect-only -q, counted per file
 \begin{center}
 \begin{tabular}{@{}lr@{}}
 \toprule
 file & tests \\
 \midrule
-\code{test\_autograd.py} (gradient checks)         & 24 \\
-\code{test\_tensor.py}                             & 20 \\
-\code{test\_surfaces.py}                           & 14 \\
-\code{test\_optim.py}                              & 13 \\
-\code{test\_viz.py}                                & 11 \\
-\code{test\_training.py}                           & 10 \\
-\code{test\_module.py}                             & 8 \\
-\code{test\_recorder.py}                           & 8 \\
-\code{test\_loss.py}                               & 7 \\
-\code{test\_linreg.py}                             & 6 \\
-\code{test\_linesearch.py}                         & 5 \\
-\code{test\_serialize.py}                          & 3 \\
-\code{test\_data.py}                               & 1 \\
+\code{test\_autograd.py} (gradient checks)          & 28 \\
+\code{test\_tensor.py}                              & 20 \\
+\code{test\_surfaces.py}                            & 14 \\
+\code{test\_optim.py}                               & 13 \\
+\code{test\_viz.py}                                 & 11 \\
+\code{test\_text.py}                                & 8 \\
+\code{test\_recorder.py}                            & 8 \\
+\code{test\_training.py}                            & 7 \\
+\code{test\_module.py}                              & 7 \\
+\code{test\_loss.py}                                & 7 \\
+\code{test\_linreg.py}                              & 6 \\
+\code{test\_linesearch.py}                          & 5 \\
+\code{test\_serialize.py}                           & 3 \\
+\code{test\_soft\_loss.py}                          & 2 \\
+\code{test\_data.py}                                & 1 \\
 \midrule
-total                                              & 130 \\
+total                                              & 140 \\
 \bottomrule
 \end{tabular}
 \end{center}

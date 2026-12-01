@@ -1,0 +1,26 @@
+{
+ "mnist-mlp": {
+  "gradopsy": 0.9849,
+  "pytorch": 0.9849
+ },
+ "mnist-cnn": {
+  "gradopsy": 0.9885,
+  "pytorch": 0.9884
+ },
+ "bigram": {
+  "gradopsy": 2.1384,
+  "pytorch": 2.1384
+ },
+ "mlp": {
+  "gradopsy": 2.3843,
+  "pytorch": 2.3736
+ },
+ "rnn": {
+  "gradopsy": 1.9272,
+  "pytorch": 1.9271
+ },
+ "transformer": {
+  "gradopsy": 1.5229,
+  "pytorch": 1.5215
+ }
+}

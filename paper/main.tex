@@ -2,9 +2,10 @@
 %
 % Build:   cd paper && python make_tables.py && latexmk -pdf main.tex
 %          (or: pdflatex main && bibtex main && pdflatex main && pdflatex main)
-% Every number in the experiments section is generated: the MNIST table by make_tables.py from the
-% files the training script writes (demos/public/recognize/*.json), and the rest, with the figures,
-% by experiments.ipynb. None is typed by hand.
+% Every number in the experiments sections is generated: the MNIST table by make_tables.py from the
+% files the training script writes (demos/public/recognize/*.json), the language models' tables,
+% figure and quoted numbers by make_language.py (from demos/public/language/ and results/), and the
+% rest, with the figures, by experiments.ipynb. None is typed by hand.
 
 \documentclass[11pt]{article}
 
@@ -29,6 +30,10 @@
 \newcommand{\T}{^{\top}}
 \newcommand{\dL}[1]{\frac{\partial L}{\partial #1}}  % the gradient of the loss with respect to #1
 \newcommand{\code}[1]{\texttt{#1}}
+\lstnewenvironment{signature}{\lstset{basicstyle=\ttfamily\footnotesize, xleftmargin=1.5em,
+  aboveskip=6pt, belowskip=4pt}}{}   % a class as the editor shows it: name, arguments, types, defaults
+\setlength{\emergencystretch}{3em}   % lets lines with long file names break instead of overflowing
+\input{generated/language-numbers}       % \langStudent and the other numbers the language section quotes
 
 \title{\textbf{Gradopsy}\\[2pt]\large A reverse-mode autodiff engine, its optimizers, and running it in the browser}
 \author{Roberto Nsoni}
@@ -39,12 +44,16 @@
 
 \begin{abstract}
 Gradopsy is a small machine-learning engine written from scratch on top of NumPy: a tensor with
-reverse-mode automatic differentiation, layers, losses, first-order optimizers (SGD, momentum,
-RMSProp, Adam) the quasi-Newton BFGS and damped Newton with a finite-difference Hessian, both
-under a strong-Wolfe line search. The same package runs unmodified in the browser through Pyodide,
-where a website uses it to train and inspect networks live. This document derives every operation
-and update rule exactly as implemented, describes how the implementation is verified, and reports
-results on MNIST.
+reverse-mode automatic differentiation, layers from a linear layer to attention, losses, first-order
+optimizers (SGD, momentum, RMSProp, Adam), and the quasi-Newton BFGS and damped Newton with a
+finite-difference Hessian, both under a strong-Wolfe line search. The same package runs unmodified in
+the browser through Pyodide, where a website uses it to train networks live and to run the ones
+trained offline. This document derives every operation and update rule exactly as implemented,
+describes how the implementation is verified, down to a transformer whose gradients match a PyTorch
+copy to $\gradTextDiff$, and reports three experiments: linear regression against its closed form,
+MNIST, and four language models of FineWeb-Edu, the largest a \langStudentParams{}-parameter transformer
+distilled from a \langTeacherParams{}-parameter teacher that reaches \langStudent{} bits per
+character.
 \end{abstract}
 
 \input{sections/01-introduction}

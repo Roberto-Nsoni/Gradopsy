@@ -2,12 +2,16 @@
 \label{sec:autodiff}
 
 \subsection{Definition}
-A \code{Tensor} holds an array \code{data} (always \code{float64}), a flag \code{requires\_grad},
+\begin{signature}
+Tensor(data: ArrayLike, requires_grad: bool = False, dtype: DTypeLike = np.float64)
+\end{signature}
+A \code{Tensor} holds an array \code{data} of type \code{dtype}, a flag \code{requires\_grad},
 and, when the flag is set, three things about how it was made: the set of tensors it was computed
 from (\code{\_prev}), a closure \code{\_backward}, and the name of the operation. Every operation
-on tensors returns a new tensor, and if any input requires a gradient it records those three
-fields. A forward pass therefore builds a directed acyclic graph whose leaves are the inputs and
-the parameters, and whose root is, in training, the scalar loss $L$.
+on tensors returns a new tensor, of the same \code{dtype} as its first input, and if any input
+requires a gradient it records those three fields. A forward pass therefore builds a directed
+acyclic graph whose leaves are the inputs and the parameters, and whose root is, in training, the
+scalar loss $L$.
 
 \subsection{The backward pass}
 For a tensor $u$ in the graph, $\dL{u}$ is the gradient of the loss with respect to it: an array
@@ -51,8 +55,14 @@ broadcast axes, its gradient is the sum of the incoming gradient over them. \cod
 implements exactly this: it sums over the leading axes that broadcasting added, and over every axis
 where $b$ had size $1$ but the result did not.
 
-\subsection{Freezing a model}
-A trained model used only for predictions does not need a graph: building one keeps every
+\subsection{Memory}
+Every recorded operation creates a reference cycle: the result holds its \code{\_backward}
+closure, and the closure holds the result. Python frees such a graph only when its cycle collector
+runs, not when the last name pointing at it disappears, so a long training loop calls
+\code{gc.collect()} after every step; without it the arrays of past steps pile up faster than the
+collector reclaims them.
+
+A trained model used only for predictions does not need a graph at all: building one keeps every
 intermediate array alive for a backward pass that never comes. \code{Module.freeze()} sets
 \code{requires\_grad = False} on every parameter, after which a forward pass on a plain input
 records nothing. A gradient with respect to an input that does require one is still computed

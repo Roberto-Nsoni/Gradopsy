@@ -1,0 +1,15 @@
+\begin{table}[H]
+\centering
+\begin{tabular}{@{}lrr@{}}
+\toprule
+weights & MB & bits / character \\
+\midrule
+float32 & 22.1 & 1.4462 \\
+float16 & 11.1 & 1.4462 \\
+int8 & 5.6 & 1.4463 \\
+int4 & 2.8 & 1.4710 \\
+\bottomrule
+\end{tabular}
+\caption{The page's transformer with every matrix rounded: float16, int8 with one scale per column, int4 with one scale per 32 rows of a column.}
+\label{tab:quantize}
+\end{table}

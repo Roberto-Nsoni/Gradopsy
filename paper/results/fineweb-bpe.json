@@ -1,0 +1,9 @@
+{
+ "vocab": 2048,
+ "bpe": "demos/public/language/bpe-fineweb.json",
+ "merges_learned_on_characters": 20000000,
+ "train_tokens": 4048548446,
+ "val_tokens": 2927102,
+ "characters_per_token_val": 3.2909,
+ "source": "HuggingFaceFW/fineweb-edu, sample/10BT"
+}

@@ -1,13 +1,21 @@
 \section{Experiments}
 \label{sec:experiments}
 
-Two experiments: a convex problem whose answer is known in closed form, to check that the
-optimizers find it, and MNIST, to check that the engine trains real networks. The tables in this
-section are written by \code{make\_tables.py} and by the notebook \code{paper/experiments.ipynb},
-from files the code produced; none is typed by hand.
+The engine is tested on three problems of increasing size. Linear regression has a known answer,
+the normal equations, so it checks that every optimizer of Section~\ref{sec:optim} reaches it, and
+shows how fast. MNIST checks that the engine trains real networks to the accuracy expected of
+them; its two networks are the ones the recognize demo runs. Language modelling uses the layers
+of Section~\ref{sec:ops} up to the transformer, and its four models are the ones the language
+demo runs. The tables and figures of this section are written by \code{make\_tables.py},
+\code{make\_language.py} and the notebook \code{paper/experiments.ipynb}, from files the code
+produced.
 
 \subsection{Linear regression against the closed form}
 \label{sec:linreg}
+
+Linear regression is the one problem here whose exact solution is known, so it measures not only
+whether each optimizer converges, but how close it gets and in how many steps, and how that changes
+when the problem is badly conditioned.
 
 The data is $y = Xw + \varepsilon$, with $X \in \R^{200\times3}$ drawn from a standard normal,
 $w$ drawn the same way and $\varepsilon \sim \mathcal{N}(0, 0.1^2)$. The model is a
@@ -34,11 +42,18 @@ here largely undoes the scaling of the features. BFGS and Newton barely notice t
 damped Newton with a finite-difference Hessian is within $10^{-6}$ in a couple of steps on both
 datasets, and BFGS needs a handful to learn the curvature.
 
-% TODO(author): one or two sentences in your own words on what this says about first-order methods vs BFGS and Newton.
+The first-order methods only see the gradient, so their step is bounded by the steepest direction
+and the conditioning decides how slowly they move along the others; Adam's rescaling helps here
+because the bad scaling is along the axes, which need not be the case. BFGS and Newton use the
+curvature and are almost insensitive to it, but a step costs a Hessian of $n^2$ entries and a
+linear solve, affordable for three weights and not for the networks of this paper, which is why
+those are trained with first-order methods.
 
 \subsection{MNIST}
 \label{sec:mnist}
 
+Linear regression has a single minimum and a constant Hessian. MNIST checks the engine on what the
+website actually runs: deeper networks, convolution and pooling, and a real dataset.
 MNIST~\cite{lecun1998} has $60\,000$ training and $10\,000$ test images of $28\times28$ handwritten
 digits. Pixels are scaled to $[0, 1]$. Two models, both trained with the engine:
 \begin{itemize}
@@ -48,7 +63,8 @@ digits. Pixels are scaled to $[0, 1]$. Two models, both trained with the engine:
 \end{itemize}
 Both minimise the cross-entropy of Section~\ref{sec:losses} with Adam ($\alpha_0 = 10^{-3}$) on
 minibatches of $64$, with the rate decaying linearly to $\alpha_0/100$ over the whole run
-(\code{LinearDecay}). Every training minibatch is augmented: each digit is scaled by
+(\code{LinearDecay}). A digit drawn on the page is rarely as centred and as evenly sized as
+the digits of MNIST, so every training minibatch is augmented: each digit is scaled by
 $s \sim U(0.7, 1.3)$ about the centre and shifted by up to $13 - 10s$ pixels in each direction, so
 that it stays inside the frame, by inverse mapping and bilinear interpolation~\cite{upc-ipa}; the
 test set is not. The MLP is trained for 15 epochs and the CNN for 10. Each model is trained with
@@ -70,8 +86,10 @@ digits, at logarithmically spaced steps, for the published seed of each model.}
 \label{fig:curves}
 \end{figure}
 
-Table~\ref{tab:shift} and Figure~\ref{fig:shift} give the test accuracy with every digit shifted
-sideways, for the published models and for the same CNN trained without augmentation.
+Test accuracy alone does not show what the augmentation is for, since the test digits are
+centred like the training ones. Table~\ref{tab:shift} and Figure~\ref{fig:shift} move every test
+digit sideways instead, for the published models and for the same CNN trained without
+augmentation.
 
 \input{generated/mnist-shift}
 
@@ -81,3 +99,166 @@ sideways, for the published models and for the same CNN trained without augmenta
 \caption{Test accuracy against a horizontal shift of every digit.}
 \label{fig:shift}
 \end{figure}
+
+Without augmentation the CNN is the best of the three on centred digits and falls off quickly a
+few pixels away from the centre. With it, both published models lose little at four pixels and still read most digits at six, at
+the price of about a tenth of a point on centred digits. The convolution shares its weights across
+positions, but max-pooling only tolerates small
+shifts, so it is the augmentation that makes the networks read a digit wherever it is drawn.
+
+\subsection{Language models}
+\label{sec:language}
+
+A language model gives the probability of the next token given the previous ones; by the chain
+rule of probability this gives the probability of a whole text, and new text can be generated by
+sampling one token at a time~\cite{upc-aa2}. The four models of the website are trained with the
+engine on the same data and the same tokens.
+
+\subsubsection{Data and tokens}
+The text is FineWeb-Edu~\cite{penedo2024} (web pages filtered for educational content), from its
+10-billion-token sample. Every document is lowercased, accents are removed, and every character
+outside the 41 of the alphabet (\code{a-z}, \code{0-9}, space, line break, \code{.}, \code{,},
+\code{'}) is replaced by a space.
+
+The models read the tokens of a byte-pair encoding~\cite{sennrich2016}, trained from scratch:
+\begin{signature}
+BPE.train(text: str, size: int) -> BPE
+\end{signature}
+Starting from the 41 characters, the most frequent pair of adjacent
+tokens of \code{text} is merged into a new token until there are \code{size}, here $V = 2{,}048$. Merges never cross the edge of a
+chunk: a word with the space before it, or a mark or line break on its own, so \code{" the"} can be
+one token but \code{"the city"} cannot. The merges are learnt on the first 20 million characters.
+The encoded corpus has \langTrainTokens{} training tokens and \langValTokens{} held-out tokens, at
+\langCharsPerToken{} characters per token.
+
+Models are compared in \emph{bits per character}: the cross-entropy of the true next tokens in
+bits, divided by the number of characters those tokens spell. Unlike the loss per token, it does
+not depend on the tokeniser.
+
+\subsubsection{Models}
+\begin{itemize}
+  \item \textbf{Bigram}: one linear layer $V \to V$ without bias, $W$ initialised to zero, reading
+        the last token.
+  \item \textbf{Window MLP}: the embeddings ($16$ each) of the last 64 tokens concatenated,
+        $1024 \to 512$ with $\tanh$, and $512 \to V$.
+  \item \textbf{RNN}: a recurrent layer with a state of $256$ over windows of 64 tokens, and a
+        linear layer $256 \to V$ at every step.
+  \item \textbf{Transformer}: 6 blocks of width $256$ with 8 heads, over windows of 64 tokens
+        (5.8M parameters).
+\end{itemize}
+All minimise the cross-entropy with Adam, in \code{float32}. The bigram reads the training text once
+in minibatches of $4096$ pairs with $\alpha = 0.1$; the MLP takes $24{,}000$ steps of $128$
+windows with $\alpha_0 = 3\cdot10^{-3}$ decaying linearly; the RNN takes $2{,}500$ steps of $64$
+windows with $\alpha = 2\cdot10^{-3}$ and the gradient norm clipped to $1$. These three draw their
+batches from the first 20M tokens of the training set. The transformer is trained as described below. All four are
+scored on the same $4{,}000$ held-out positions, each predicted after a full window of 64 tokens,
+with the \code{float16} weights the website loads.
+
+\input{generated/language-ladder}
+
+The models were not trained on the same number of tokens, so the table shows the page's models as
+they are, not a ranking of the architectures on equal terms. The MLP is worse than the bigram for
+two reasons. It saw \mlpTokens{} tokens against the bigram's \bigramTokens{}, and its validation
+loss was still falling when training stopped. And it passes the last token through an embedding of
+16 numbers, where the bigram has a whole row of $V$ for it, so it cannot represent the bigram's
+table; with separate weights for each of the 64 positions, it also has to learn the same word at
+every distance. The RNN shares its weights across time and is better than both with \rnnTokens{}
+tokens. The transformer, with attention over the whole window, many more tokens and the teacher
+of the next section, is far ahead.
+
+\subsubsection{Distillation}
+\label{sec:distillation}
+The transformer is limited in size by the browser and in training time by the CPU (a run of 164M
+tokens takes about a day). To get more out of each token it is trained with knowledge
+distillation~\cite{hinton2015}: as well as the true next token, it learns the probabilities a
+larger model gives to every possible next token.
+
+The teacher is a transformer of \langTeacherLayers{} blocks of width \langTeacherWidth{}
+(\langTeacherParams{} parameters) with the same tokeniser, trained in PyTorch on one GPU for
+\langTeacherHours{} hours on \langTeacherTokens{} tokens, with windows of 1,024 tokens. On its own
+validation set it scores \langTeacher{} bits per character (averaged over every position of the
+window, so not directly comparable with Table~\ref{tab:ladder}). For every position of the first
+\langLabelled{} training tokens, its \langTopK{} most likely next tokens and their probabilities are
+stored; they cover \langTopMass{} of the probability on average, and are renormalised to sum to
+one. The student minimises the cross-entropy of Section~\ref{sec:soft-ce} against
+\begin{equation}
+  q = s\, q^{\text{teacher}} + (1 - s)\, Y,
+\end{equation}
+where $Y$ is the one-hot of the true next token: $s = 0$ is ordinary training, $s = 1$ the teacher only.
+
+\subsubsection{Choosing the settings}
+\label{sec:sweep}
+The settings of the transformer were chosen in PyTorch on a GPU (\code{scripts/gpt/sweep.py}), with
+the copy of the engine's network of Section~\ref{sec:replica}, about two orders of magnitude faster.
+Every run starts from the engine's initial weights and is scored on the same $1{,}024$ held-out
+windows, averaging over every position of the window, so the values are higher than in
+Table~\ref{tab:ladder}. Each stage starts from the best settings of the previous one.
+
+\input{generated/language-sweep}
+
+\begin{enumerate}
+  \item A learning rate four times larger improves the score from \sweepFirst{} to \sweepBestLr{}.
+        Batches of $128$ are about as good as $32$ for the same number of tokens, with four times
+        fewer steps, so $128$ is kept. With $128$, the best rates are $4\cdot10^{-3}$ and
+        $8\cdot10^{-3}$, about equal, so $\alpha = 6\cdot10^{-3}$ is kept, between the two.
+  \item Keeping the rate constant and decaying it linearly over the last fifth of the run is better
+        than a linear or cosine decay from the start. Clipping makes no difference, and does not
+        prevent the divergence at $\alpha = 10^{-2}$.
+  \item The mixture is better than either extreme: \sweepMixed{} with $s = 0.7$, against
+        \sweepTextOnly{} with the text only and \sweepTeacherOnly{} with the teacher only. The
+        teacher's 16 tokens miss part of its probability and are sometimes wrong; the true token
+        corrects both.
+  \item GELU improves on ReLU by \sweepGeluGain{} (\sweepGeluGainSeed{} with another seed), within
+        the difference between two seeds, so ReLU is kept. Other shapes with a similar number of parameters are
+        equal within the noise or worse, as are 4 heads and weight decay.
+  \item Doubling the tokens improves about as much as the learning rate did, and doubling them
+        again still improves. The final run uses \studentTokens{} tokens.
+  \item A different seed changes the score by \sweepSeedNoise{}.
+\end{enumerate}
+
+The final transformer has 6 blocks of width $256$ with 8 heads, \langStudentParams{} parameters. It
+is trained by the engine with batches of $128$, $\alpha = 6\cdot10^{-3}$ after 200 warmup steps,
+constant and then decayed over the last fifth, and $s = 0.7$, for \studentSteps{} steps
+(\studentTokens{} tokens). It scores \langStudent{} bits per character (Table~\ref{tab:ladder}).
+The same network trained by the engine on the text alone, without the teacher and with the first
+settings of Table~\ref{tab:sweep} (batches of $32$, $\alpha = 10^{-3}$ decaying linearly,
+\textOnlyTokens{} tokens), scores \langTextOnly{}.
+
+\subsubsection{The size of the model}
+The page downloads the transformer and runs it at every keystroke, so its size is kept small:
+\langStudentParams{} parameters, the size every run of Section~\ref{sec:sweep} has. Two questions
+remain about that size. The first is whether the same training would have done better on a larger
+network made small afterwards. The second is how much the download can be reduced by storing the
+weights with fewer bits.
+
+\paragraph{A larger model, made small.} Training a network costs about $C \approx 6ND$
+operations for $N$ parameters and $D$ tokens. The estimate counts two operations per parameter and
+token in the forward pass, a multiplication and an addition, and about four in the backward pass,
+which computes a gradient both for the activations and for the weights. So for a fixed budget $C$,
+a larger model reads fewer tokens. Hoffmann et al.~\cite{hoffmann2022} trained many sizes with the
+same budgets and found the lowest loss near $D \approx 20N$, 20 tokens per parameter. That is the
+balance point: a smaller model reads more text than it has parameters to learn from, and a larger
+one reads too little text to train all of its parameters. The final run reads
+\sweepFinalPerParam{} tokens per parameter, on the side of the small model, so a somewhat larger one
+could make better use of the same compute.
+Transformers two, five and ten times larger were trained with the compute of the final run, each at
+its best learning rate (Table~\ref{tab:compute}, left). To bring one back to the page's size, every
+matrix inside its blocks is replaced by the product $AB$ of its truncated singular value
+decomposition, at the rank that leaves \langStudentParams{} parameters in total, and the factored
+model is trained on more tokens (Table~\ref{tab:compute}, right; \code{scripts/gpt/compress.py}).
+
+\input{generated/language-compute}
+
+None of them is worth it. Before factoring, twice the parameters on half the tokens ties with the
+final run, and the larger ones are already worse; they also needed a smaller learning rate and
+clipping, since five of the six first runs, at rates close to the small model's, diverged.
+Factoring then loses most of what was learnt: even after 81.9M more tokens, and so with more
+compute in total, the best factored model reaches \bestCompressed{}, against the final run's
+\sweepFinal{}.
+
+\paragraph{Fewer bits per weight.} Rounding the weights only reduces the download, since the
+browser computes in \code{float64}. Table~\ref{tab:quantize} rounds every matrix of the final
+transformer: \code{float16} and \code{int8} cost almost nothing, \code{int4} costs \intFourCost{}
+bits per character. The website loads \code{float16}.
+
+\input{generated/language-quantize}
