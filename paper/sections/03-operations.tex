@@ -53,7 +53,7 @@ tanh    & $v = \tanh a$                    & $\dL{a} = \dL{v} \ast (1 - v^2)$ \\
 \end{tabular}
 \end{center}
 Sigmoid and tanh reuse their own output $v$ in the backward pass instead of recomputing it.
-GELU is used in its tanh approximation,
+GELU is available in its tanh approximation,
 \begin{equation}
   v = \tfrac12\, a \left(1 + \tanh\!\Big(\sqrt{2/\pi}\,\big(a + 0.044715\, a^3\big)\Big)\right),
 \end{equation}

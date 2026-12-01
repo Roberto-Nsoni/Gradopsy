@@ -24,7 +24,7 @@ direct, loop-by-loop evaluation of its definition.
 \label{sec:replica}
 A numerical gradient is too slow for networks of millions of parameters, and it checks each
 operation, not the network built from them. So every model of the website was also written in
-PyTorch (\code{scripts/gpt/replica.py} and \code{replicas.py}), as plain functions over a dictionary
+PyTorch, the transformer in its version trained on the text alone, (\code{scripts/gpt/replica.py} and \code{replicas.py}), as plain functions over a dictionary
 of the engine's own parameters: both start from the same weights, which the engine builds with its
 seed and PyTorch copies.
 
@@ -60,7 +60,7 @@ from the same weights and on the same batches. Bits per character on 128 held-ou
 \toprule
 file & tests \\
 \midrule
-\code{test\_autograd.py} (gradient checks)          & 28 \\
+\code{test\_autograd.py} (gradient checks)          & 29 \\
 \code{test\_tensor.py}                              & 20 \\
 \code{test\_surfaces.py}                            & 14 \\
 \code{test\_optim.py}                               & 13 \\
@@ -76,7 +76,7 @@ file & tests \\
 \code{test\_soft\_loss.py}                          & 2 \\
 \code{test\_data.py}                                & 1 \\
 \midrule
-total                                              & 140 \\
+total                                              & 141 \\
 \bottomrule
 \end{tabular}
 \end{center}

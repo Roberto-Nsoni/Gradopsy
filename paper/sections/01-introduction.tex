@@ -23,7 +23,8 @@ The project has two halves that share one codebase.
 All the mathematics is done by the engine itself, on top of NumPy arrays: no autodiff library is
 used to train the models, and nothing the website shows is reimplemented in JavaScript. To check
 it, every differentiable operation is compared with a numerical gradient before it is used, and
-every model the website runs is compared with the same model trained in PyTorch
+every model the website runs is compared with the same model trained in PyTorch (for the
+transformer, its version trained on the text alone)
 (Section~\ref{sec:verification}).
 
 The design follows PyTorch~\cite{pytorch}: a tensor that records the operations that made it,

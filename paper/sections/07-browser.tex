@@ -45,7 +45,9 @@ probabilities of the next token.
 Tokens never cross a space, a mark or a line break, so the text is split at the last of them. The
 part before it is read as tokens, and gives the probability $P(t)$ of every next token $t$. The part
 after it, $w$, is the word still being written: in \code{"the capital of spa"}, $w = \code{" spa"}$.
-Then
+Reading $w$ as tokens too would not work: the tokeniser splits it into \code{" sp"} and \code{"a"},
+which in training meant that a token ended after the \code{a}, so the model would give the \code{i}
+of \code{"spain"} little probability and the \code{c} of \code{"space"} none. Instead,
 \begin{equation}
 \begin{split}
   P(c \mid \text{text}) \;\propto\; &\sum_{t\,:\ t \text{ starts with } wc} P(t) \\
